@@ -29,6 +29,8 @@ from brzask.db.models import (
     SourceKind,
     SourceOrigin,
     SourceStatus,
+    User,
+    UserRole,
 )
 from brzask.repositories import ArticleRepository
 
@@ -54,6 +56,29 @@ class Factories:
         self.session.add(row)
         self.session.flush()
         return row
+
+    def user(
+        self,
+        username: str | None = None,
+        *,
+        role: UserRole = UserRole.ADMIN,
+        password_hash: str | None = None,
+        disabled_at: datetime | None = None,
+    ) -> User:
+        n = next(self._sequence)
+        return self._add(
+            User(
+                username=username or f"user-{n}",
+                role=role,
+                password_hash=password_hash,
+                disabled_at=disabled_at,
+            )
+        )
+
+    def owner(self) -> User:
+        """The admin every migrated database starts with."""
+        owner = self.session.scalar(select(User).where(User.username == "owner"))
+        return owner or self.user("owner")
 
     def source(
         self,

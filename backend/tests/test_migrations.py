@@ -65,6 +65,10 @@ def test_constraints_from_the_models_exist(empty_database_url: str, engine: Engi
             )
         ).scalar_one()
     assert column_type == "vector(768)"
+    indexes = {index["name"] for index in inspect(engine).get_indexes("users")}
+    assert "uq_users_lower_username" in indexes
+    unique = {c["name"] for c in inspect(engine).get_unique_constraints("api_tokens")}
+    assert "uq_api_tokens_user_id_name" in unique
 
 
 def test_downgrade_and_upgrade_again(empty_database_url: str, engine: Engine) -> None:
@@ -133,6 +137,55 @@ def test_manual_rejections_take_discoverys_action_name(
     with engine.connect() as connection:
         actions = connection.execute(text("SELECT action FROM change_log ORDER BY id")).all()
     assert [row[0] for row in actions] == ["source.reject", "source.reject", "source.mute"]
+
+
+def test_users_take_over_existing_sessions_and_tokens(
+    empty_database_url: str, engine: Engine
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "b74fbe791275")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO login_sessions (token_hash, expires_at) "
+                "VALUES ('h1', now() + interval '1 day')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO api_tokens (name, prefix, token_hash, scope) VALUES "
+                "('a', 'brz_a', 'ta', 'read'), ('b', 'brz_b', 'tb', 'write')"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        users = connection.execute(
+            text("SELECT id, username, role, password_hash FROM users")
+        ).all()
+        assert [tuple(row)[1:] for row in users] == [("owner", "admin", None)]
+        owner_id = users[0][0]
+        owners = connection.execute(
+            text("SELECT user_id FROM login_sessions UNION ALL SELECT user_id FROM api_tokens")
+        ).scalars()
+        assert list(owners) == [owner_id] * 3
+
+
+def test_users_downgrade_refuses_a_second_user(empty_database_url: str, engine: Engine) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "head")
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO users (username, role) VALUES ('alice', 'member')"))
+
+    with pytest.raises(RuntimeError, match="more than one user"):
+        command.downgrade(config, "b74fbe791275")
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM users WHERE username = 'alice'"))
+    command.downgrade(config, "b74fbe791275")
+    unique = {c["name"] for c in inspect(engine).get_unique_constraints("api_tokens")}
+    assert "uq_api_tokens_name" in unique
 
 
 def test_cli_migrate_uses_the_database_settings(

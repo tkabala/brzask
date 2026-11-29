@@ -19,6 +19,7 @@ from brzask.repositories.runs import RunRepository
 from brzask.repositories.settings import SettingRepository
 from brzask.repositories.sources import SourceRepository
 from brzask.repositories.tokens import ApiTokenRepository
+from brzask.repositories.users import UserRepository
 
 __all__ = [
     "ApiTokenRepository",
@@ -34,4 +35,5 @@ __all__ = [
     "RunRepository",
     "SettingRepository",
     "SourceRepository",
+    "UserRepository",
 ]

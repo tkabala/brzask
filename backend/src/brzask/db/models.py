@@ -511,6 +511,33 @@ class Change(Base):
     __table_args__ = (Index(None, "entity_type", "entity_id"),)
 
 
+# --- Users -----------------------------------------------------------------------
+
+
+class UserRole(StrEnum):
+    ADMIN = "admin"  # everything, including the shared sources and the pipelines
+    MEMBER = "member"  # their own reading only
+
+
+class User(Base):
+    """Someone who logs in. Created and changed with `brzask users`."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = _id()
+    username: Mapped[str] = mapped_column(comment="Unique ignoring case, as people type names.")
+    password_hash: Mapped[str | None] = mapped_column(
+        comment="Argon2 hash; null when a proxy authenticates or no password is set yet."
+    )
+    role: Mapped[UserRole] = mapped_column(text_enum(UserRole, "user_role"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    disabled_at: Mapped[datetime | None] = mapped_column(
+        comment="Set while the user may not log in."
+    )
+
+    __table_args__ = (Index("uq_users_lower_username", func.lower(username), unique=True),)
+
+
 # --- API tokens ------------------------------------------------------------------
 
 
@@ -525,7 +552,10 @@ class ApiToken(Base):
     __tablename__ = "api_tokens"
 
     id: Mapped[int] = _id()
-    name: Mapped[str] = mapped_column(unique=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), comment="Who the token acts as."
+    )
+    name: Mapped[str] = mapped_column(comment="Unique per user.")
     prefix: Mapped[str] = mapped_column(comment="First characters of the token, to recognise it.")
     token_hash: Mapped[str] = mapped_column(
         unique=True,
@@ -535,6 +565,10 @@ class ApiToken(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     last_used_at: Mapped[datetime | None]
     revoked_at: Mapped[datetime | None]
+
+    user: Mapped[User] = relationship(lazy="joined")
+
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
 
 
 # --- Login sessions --------------------------------------------------------------
@@ -546,6 +580,7 @@ class LoginSession(Base):
     __tablename__ = "login_sessions"
 
     id: Mapped[int] = _id()
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     token_hash: Mapped[str] = mapped_column(
         unique=True,
         comment="SHA-256 of the cookie value; tokens are random, so a fast hash is enough.",
@@ -553,3 +588,5 @@ class LoginSession(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(index=True)
     last_used_at: Mapped[datetime | None]
+
+    user: Mapped[User] = relationship(lazy="joined")

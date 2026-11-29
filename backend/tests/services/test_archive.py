@@ -30,6 +30,8 @@ from brzask.db.models import (
     Source,
     SourceStatus,
     TokenScope,
+    User,
+    UserRole,
 )
 from brzask.services.archive import (
     FORMAT,
@@ -46,6 +48,7 @@ NOW = datetime(2026, 11, 6, 5, 0, tzinfo=UTC)
 
 def fill_every_table(session: Session, make: Factories) -> None:
     """At least one row in every table, the excluded login sessions included."""
+    reader = make.user("alice", role=UserRole.MEMBER, password_hash="$argon2id$x")
     feed = make.source(name="Feed", note="ok", fetched_at=NOW)
     make.source(name="Muted", status=SourceStatus.MUTED, fetch_failures=3, failing_since=NOW)
     make.interest(topic="AI", keywords=["llm", "agents"], notes="want: evals")
@@ -107,8 +110,16 @@ def fill_every_table(session: Session, make: Factories) -> None:
                 after={"status": "muted"},
                 status=ChangeStatus.APPLIED,
             ),
-            ApiToken(name="reader", prefix="brz_abcd", token_hash="0" * 64, scope=TokenScope.READ),
-            LoginSession(token_hash="1" * 64, expires_at=NOW + timedelta(days=30)),
+            ApiToken(
+                user_id=reader.id,
+                name="reader",
+                prefix="brz_abcd",
+                token_hash="0" * 64,
+                scope=TokenScope.READ,
+            ),
+            LoginSession(
+                user_id=reader.id, token_hash="1" * 64, expires_at=NOW + timedelta(days=30)
+            ),
         ]
     )
     session.flush()
@@ -451,3 +462,37 @@ def test_a_json_null_stays_a_json_null(session: Session, sessions: sessionmaker[
     import_archive(sessions, io.BytesIO(data))
 
     assert session.scalar(json_null) == 1
+
+
+def test_an_archive_without_users_gives_its_tokens_to_the_first_admin(
+    session: Session, sessions: sessionmaker[Session], make: Factories
+) -> None:
+    fill_every_table(session, make)
+    lines = [json.loads(line) for line in gzip.decompress(archive_of(session)).splitlines()]
+    lines = [line for line in lines if line.get("table") != "users"]
+    for line in lines:
+        if line.get("table") == "api_tokens":
+            del line["row"]["user_id"]
+    del lines[-1]["end"]["counts"]["users"]
+    clear(session)
+
+    import_archive(sessions, io.BytesIO(lines_to_archive(lines)))
+
+    session.expire_all()
+    token = session.scalars(select(ApiToken)).one()
+    assert (token.user.username, token.user.role) == ("owner", UserRole.ADMIN)
+
+
+def test_an_archive_with_users_replaces_the_first_admin_of_a_new_install(
+    session: Session, sessions: sessionmaker[Session], make: Factories
+) -> None:
+    fill_every_table(session, make)
+    data = archive_of(session)
+    before = sorted(session.scalars(select(User.username)))
+    clear(session)
+    make.user("owner")  # what `brzask migrate` leaves in a new database
+
+    import_archive(sessions, io.BytesIO(data))
+
+    session.expire_all()
+    assert sorted(session.scalars(select(User.username))) == before

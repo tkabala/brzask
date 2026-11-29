@@ -112,8 +112,12 @@ def test_the_v1_archive_still_imports(session: Session, sessions: sessionmaker[S
         "conversation_sources": 0,
         "settings": 1,
         "change_log": 1,
+        "users": 0,
         "api_tokens": 1,
     }
+    # From before users: the token belongs to the first admin.
+    token = session.scalars(select(ApiToken)).one()
+    assert (token.user.username, token.user.role) == ("owner", "admin")
     shown = session.scalars(select(Article).where(Article.digest_date.is_not(None))).one()
     assert (shown.digest_position, shown.digest_title, shown.state) == (1, "Tytuł", "shown")
     assert shown.opened_at == AT + timedelta(hours=3)

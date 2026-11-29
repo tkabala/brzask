@@ -12,8 +12,8 @@ class LoginSessionRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def add(self, token_hash: str, expires_at: datetime) -> LoginSession:
-        login = LoginSession(token_hash=token_hash, expires_at=expires_at)
+    def add(self, user_id: int, token_hash: str, expires_at: datetime) -> LoginSession:
+        login = LoginSession(user_id=user_id, token_hash=token_hash, expires_at=expires_at)
         self.session.add(login)
         self.session.flush()
         return login

@@ -17,6 +17,7 @@ def test_all_tables_are_registered() -> None:
     assert set(Base.metadata.tables) == {
         "sources",
         "interests",
+        "users",
         "articles",
         "conversations",
         "conversation_messages",

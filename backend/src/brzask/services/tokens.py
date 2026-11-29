@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from brzask.db.models import ApiToken, ChangeStatus, TokenScope
 from brzask.repositories import ApiTokenRepository, ChangeRepository
+from brzask.services import users
 from brzask.services.auth import TOUCH_INTERVAL, token_hash
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 
@@ -35,8 +36,14 @@ def create_token(
     if tokens.get_by_name(name) is not None:
         raise ConflictError(f"a token named {name!r} already exists")
     value = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    # Every token belongs to the first admin until tokens are made for a chosen user.
+    owner = users.first_admin(session)
     token = tokens.add(
-        name=name, prefix=value[:SHOWN_CHARS], token_hash=token_hash(value), scope=scope
+        user_id=owner.id,
+        name=name,
+        prefix=value[:SHOWN_CHARS],
+        token_hash=token_hash(value),
+        scope=scope,
     )
     ChangeRepository(session).record(
         actor=actor,

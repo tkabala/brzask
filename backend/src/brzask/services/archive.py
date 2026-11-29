@@ -16,15 +16,28 @@ from collections.abc import Iterator, Mapping
 from datetime import UTC, date, datetime
 from typing import IO, Any
 
-from sqlalchemy import Date, DateTime, Enum, Integer, Table, Uuid, exists, func, insert, select
+from sqlalchemy import (
+    Date,
+    DateTime,
+    Enum,
+    Integer,
+    Table,
+    Uuid,
+    delete,
+    exists,
+    func,
+    insert,
+    select,
+)
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
 from brzask.db import migrations
 from brzask.db.base import Base
-from brzask.db.models import RunKind
+from brzask.db.models import RunKind, UserRole
 from brzask.services.errors import ServiceError
 from brzask.services.runs import pipeline_lock, session_bind
+from brzask.services.users import OWNER
 
 FORMAT = "brzask-export"
 FORMAT_VERSION = 1
@@ -46,6 +59,7 @@ TABLES: tuple[Table, ...] = tuple(
         "conversation_sources",
         "settings",
         "change_log",
+        "users",
         "api_tokens",
     )
 )
@@ -195,7 +209,12 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
         raise ArchiveError(
             f"the archive comes from a newer brzask (schema revision {revision}); upgrade first"
         )
-    filled = [t.name for t in TABLES if session.scalar(select(exists().select_from(t)))]
+    # A new install has its first admin already; the archive's users replace it.
+    filled = [
+        t.name
+        for t in TABLES
+        if t.name != "users" and session.scalar(select(exists().select_from(t)))
+    ]
     if filled:
         raise ArchiveError(f"the database is not empty: {', '.join(filled)}")
 
@@ -229,6 +248,11 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
                 row = decode_row(table, line["row"])
             except ArchiveError as error:
                 raise ArchiveError(f"line {number}: {error}") from error
+            if table.name == "users" and not counts["users"]:
+                session.execute(delete(table))
+            if table.name == "api_tokens" and "user_id" not in row:
+                # An archive from before users: its tokens belong to the first admin.
+                row["user_id"] = _first_admin(session)
             # One INSERT takes rows with the same columns; an older archive
             # may leave columns out.
             if table is not batch_table or (batch and batch[0].keys() != row.keys()):
@@ -248,6 +272,21 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
         raise ArchiveError(f"the archive does not fit the database: {error.orig}") from error
     _continue_ids(session, counts)
     return counts
+
+
+def _first_admin(session: Session) -> int:
+    """The ID of the first admin, created as `owner` when there is none."""
+    users = Base.metadata.tables["users"]
+    found = session.scalar(
+        select(users.c.id).where(users.c.role == UserRole.ADMIN.value).order_by(users.c.id).limit(1)
+    )
+    if found is not None:
+        return int(found)
+    return int(
+        session.execute(
+            insert(users).values(username=OWNER, role=UserRole.ADMIN.value).returning(users.c.id)
+        ).scalar_one()
+    )
 
 
 def _lines(source: IO[bytes]) -> Iterator[tuple[int, Any]]:
