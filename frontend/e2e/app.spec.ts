@@ -4,9 +4,10 @@ test('the login refuses a wrong password, then shows today’s digest', async ({
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
 
+  await page.getByLabel('User name').fill('owner')
   await page.getByLabel('Password').fill('wrong')
   await page.getByRole('button', { name: 'Log in' }).click()
-  await expect(page.getByText('Wrong password.')).toBeVisible()
+  await expect(page.getByText('Wrong user name or password.')).toBeVisible()
 
   await logIn(page)
   await expect(page.locator('[data-slot="card"]')).toHaveCount(7)
@@ -41,6 +42,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
       // An error's colour too, without a wrong password counting towards a lockout.
       await page.getByRole('button', { name: 'Log in' }).click()
+      await expect(page.getByText('Enter the user name.')).toBeVisible()
       await expect(page.getByText('Enter the password.')).toBeVisible()
       await expectAccessible(page)
     })

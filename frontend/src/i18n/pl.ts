@@ -23,11 +23,13 @@ export const pl: Resources = {
   },
   login: {
     title: 'Logowanie',
+    username: 'Nazwa użytkownika',
     password: 'Hasło',
     submit: 'Zaloguj',
     submitting: 'Logowanie…',
+    usernameRequired: 'Wpisz nazwę użytkownika.',
     required: 'Wpisz hasło.',
-    wrong: 'Złe hasło.',
+    wrong: 'Zła nazwa użytkownika lub hasło.',
     locked: 'Za dużo złych haseł. Spróbuj ponownie za {{minutes}} min.',
   },
   proxy: {

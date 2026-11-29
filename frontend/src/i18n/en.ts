@@ -21,11 +21,13 @@ export const en = {
   },
   login: {
     title: 'Log in',
+    username: 'User name',
     password: 'Password',
     submit: 'Log in',
     submitting: 'Logging in…',
+    usernameRequired: 'Enter the user name.',
     required: 'Enter the password.',
-    wrong: 'Wrong password.',
+    wrong: 'Wrong user name or password.',
     locked: 'Too many wrong passwords. Try again in {{minutes}} min.',
   },
   proxy: {

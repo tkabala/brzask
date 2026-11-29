@@ -18,11 +18,15 @@ afterEach(() => {
 describe('logging in', () => {
   it('shows the login, refuses a wrong password, then shows the empty digest', async () => {
     let session: SessionOut = loggedOut
+    const sent: { username: string; password: string }[] = []
     const api = fakeApi({
       'GET /api/v1/auth/session': () => json(session),
       'POST /api/v1/auth/login': async (request) => {
-        const { password } = (await request.json()) as { password: string }
-        if (password !== 'right') return problem(401, 'Unauthorized', 'Wrong password.')
+        const body = (await request.json()) as { username: string; password: string }
+        sent.push(body)
+        if (body.password !== 'right') {
+          return problem(401, 'Unauthorized', 'Wrong user name or password.')
+        }
         session = loggedIn
         return json(loggedIn)
       },
@@ -31,10 +35,12 @@ describe('logging in', () => {
     const user = userEvent.setup()
     renderApp()
 
-    await user.type(await screen.findByLabelText('Password'), 'wrong')
+    await user.type(await screen.findByLabelText('User name'), 'owner')
+    await user.type(screen.getByLabelText('Password'), 'wrong')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
-    expect(await screen.findByText('Wrong password.')).toBeInTheDocument()
+    expect(await screen.findByText('Wrong user name or password.')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toHaveValue('')
+    expect(screen.getByLabelText('User name')).toHaveValue('owner')
 
     await user.type(screen.getByLabelText('Password'), 'right')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
@@ -42,6 +48,20 @@ describe('logging in', () => {
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
     expect(await screen.findByText('No digest yet today.')).toBeInTheDocument()
     expect(api.requests.some((r) => r.url.endsWith('/api/v1/digests/today'))).toBe(true)
+    expect(sent.at(-1)).toEqual({ username: 'owner', password: 'right' })
+  })
+
+  it('asks for the user name before sending anything', async () => {
+    const api = fakeApi({ 'GET /api/v1/auth/session': () => json(loggedOut) })
+    const user = userEvent.setup()
+    renderApp()
+
+    await user.type(await screen.findByLabelText('Password'), 'right')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByText('Enter the user name.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toHaveValue('right')
+    expect(api.requests.filter((r) => r.method === 'POST')).toHaveLength(0)
   })
 
   it('asks for the password before sending anything', async () => {
@@ -64,7 +84,8 @@ describe('logging in', () => {
     const user = userEvent.setup()
     renderApp()
 
-    await user.type(await screen.findByLabelText('Password'), 'x')
+    await user.type(await screen.findByLabelText('User name'), 'owner')
+    await user.type(screen.getByLabelText('Password'), 'x')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
     expect(await screen.findByText(/Try again in 15 min/)).toBeInTheDocument()

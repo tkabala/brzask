@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { digest } from '@/demo/data'
-import { DEMO_PASSWORD, logOutDemo } from '@/demo/handlers'
+import { DEMO_PASSWORD, DEMO_USER, logOutDemo } from '@/demo/handlers'
 import { initI18n } from '@/i18n'
 import { nth } from '@/test/nth'
 import { renderApp } from '@/test/render'
@@ -17,7 +17,8 @@ it('logs in with the demo password and shows the digest', async () => {
   const user = userEvent.setup()
   renderApp('/')
 
-  await user.type(await screen.findByLabelText('Password'), DEMO_PASSWORD)
+  await user.type(await screen.findByLabelText('User name'), DEMO_USER)
+  await user.type(screen.getByLabelText('Password'), DEMO_PASSWORD)
   await user.click(screen.getByRole('button', { name: 'Log in' }))
 
   const first = nth(digest.articles, 0)

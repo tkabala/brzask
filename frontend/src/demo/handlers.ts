@@ -28,7 +28,8 @@ import type {
 
 import * as demo from './data'
 
-/** The password the demo login accepts. */
+/** The user and password the demo login accepts. */
+export const DEMO_USER = 'demo'
 export const DEMO_PASSWORD = 'demo'
 
 const API = '*/api/v1'
@@ -36,7 +37,8 @@ const API = '*/api/v1'
 export const loggedInSession: SessionOut = {
   mode: 'password',
   authenticated: true,
-  user: null,
+  user: DEMO_USER,
+  role: 'admin',
   csrf_token: 'demo-csrf',
   expires_at: '2026-11-20T09:00:00Z',
 }
@@ -106,8 +108,13 @@ export const handlers = [
   // --- Auth -----------------------------------------------------------------
   http.get(`${API}/auth/session`, () => HttpResponse.json(db.session)),
   http.post(`${API}/auth/login`, async ({ request }) => {
-    const { password } = (await request.json()) as { password: string }
-    if (password !== DEMO_PASSWORD) return problem(401, 'Unauthorized', 'Wrong password.')
+    const { username, password } = (await request.json()) as {
+      username: string
+      password: string
+    }
+    if (username.trim().toLowerCase() !== DEMO_USER || password !== DEMO_PASSWORD) {
+      return problem(401, 'Unauthorized', 'Wrong user name or password.')
+    }
     db.session = structuredClone(loggedInSession)
     return HttpResponse.json(db.session)
   }),

@@ -34,7 +34,7 @@ export const TodayEmpty: Story = {
   parameters: withApi(http.get('*/api/v1/digests/today', () => Response.json(emptyDigest))),
 }
 
-/** The demo password is "demo". */
+/** The demo user name and password are both "demo". */
 export const Login: Story = {
   beforeEach: () => {
     logOutDemo()
