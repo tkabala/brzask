@@ -18,7 +18,7 @@ import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http import HTTPStatus
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -26,10 +26,10 @@ from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBea
 from pydantic import BaseModel, Field
 
 from brzask.api import problems
-from brzask.api.deps import ACTOR, NO_NUL, DbSession, Sessions
+from brzask.api.deps import NO_NUL, DbSession, Sessions
 from brzask.api.problems import ProblemError
 from brzask.config.settings import AuthSettings
-from brzask.db.models import TokenScope
+from brzask.db.models import TokenScope, User, UserRole
 from brzask.services import auth, tokens, users
 
 SESSION_COOKIE = "brzask_session"
@@ -101,16 +101,37 @@ Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_token)]
 class Identity:
     """Who a request comes from."""
 
-    actor: str  # as the change log records it: "user", "user:<name>", "token:<name>"
-    user: str | None = None  # the proxy's user name (mode header)
+    actor: str  # as the change log records it: "user:<name>", "token:<name>"
+    user_id: int
+    username: str
+    role: UserRole
     csrf_token: str | None = None  # None when no CSRF check applies (mode none, tokens)
     expires_at: datetime | None = None  # end of a password session
     read_only: bool = False  # a read token
 
 
+def _of(user: User, **fields: Any) -> Identity:
+    return Identity(
+        actor=fields.pop("actor", f"user:{user.username}"),
+        user_id=user.id,
+        username=user.username,
+        role=user.role,
+        **fields,
+    )
+
+
 def peer(request: Request) -> str | None:
     """The address the connection comes from, not what any header claims."""
     return request.client.host if request.client else None
+
+
+def proxy_user(request: Request, config: Auth) -> str | None:
+    """The user name a trusted proxy sent (mode header), or None."""
+    if config.mode != "header" or not auth.is_trusted(
+        peer(request), config.settings.trusted_proxies
+    ):
+        return None
+    return request.headers.get(config.settings.header, "").strip() or None
 
 
 def identify(
@@ -121,31 +142,26 @@ def identify(
     A brzask token in `Authorization` is judged alone: a wrong token is not
     saved by a session cookie or a proxy's user sent along. Any other
     `Authorization` header belongs to someone else, such as a proxy passing
-    on its own credentials, and is ignored.
+    on its own credentials, and is ignored. A disabled user is nobody.
     """
     if config.mode == "none":
-        return Identity(actor=ACTOR)
+        return _of(users.first_admin(session))
     bearer = _brzask_token(request.headers.get("authorization", ""))
     if bearer is not None:
         return _token_identity(session, bearer)
     if config.mode == "header":
-        if not auth.is_trusted(peer(request), config.settings.trusted_proxies):
+        name = proxy_user(request, config)
+        user = users.find_enabled(session, name) if name else None
+        if name is None or user is None:
             return None
-        user = request.headers.get(config.settings.header, "").strip()
-        if not user:
-            return None
-        return Identity(
-            f"user:{user}",
-            user=user,
-            csrf_token=auth.header_csrf_token(config.signing_secret(), user),
-        )
+        return _of(user, csrf_token=auth.header_csrf_token(config.signing_secret(), name))
     if token is None:
         return None
     login = auth.current_login(session, token, datetime.now(UTC))
     if login is None:
         return None
-    return Identity(
-        ACTOR,
+    return _of(
+        login.user,
         csrf_token=auth.csrf_token(config.signing_secret(), token),
         expires_at=login.expires_at,
     )
@@ -164,7 +180,9 @@ def _token_identity(session: DbSession, value: str) -> Identity | None:
     token = tokens.authenticate_token(session, value, datetime.now(UTC))
     if token is None or token.scope is TokenScope.FEED:
         return None
-    return Identity(f"token:{token.name}", read_only=token.scope is not TokenScope.WRITE)
+    return _of(
+        token.user, actor=f"token:{token.name}", read_only=token.scope is not TokenScope.WRITE
+    )
 
 
 def require_user(
@@ -182,6 +200,16 @@ def require_user(
         identity = identify(request, session, config, token)
     if identity is None:
         if config.mode == "header":
+            name = proxy_user(request, config)
+            # A wrong brzask token is refused as such, whoever the proxy names.
+            sent_token = _brzask_token(request.headers.get("authorization", ""))
+            if name is not None and sent_token is None:
+                raise ProblemError(
+                    HTTPStatus.FORBIDDEN,
+                    f"No brzask user {name!r}; an admin can add it with "
+                    f"`brzask users create {name}` or rename an existing one with "
+                    "`brzask users rename`.",
+                )
             raise ProblemError(
                 HTTPStatus.UNAUTHORIZED,
                 f"No {config.settings.header} from a trusted proxy; sign in through it.",
@@ -200,6 +228,13 @@ def require_user(
     request.state.identity = identity
 
 
+def require_admin(request: Request) -> None:
+    """Members have no profiles of their own yet, so everything they could read is an admin's."""
+    identity: Identity = request.state.identity
+    if identity.role is not UserRole.ADMIN:
+        raise ProblemError(HTTPStatus.FORBIDDEN, "This account cannot use the API yet.")
+
+
 def get_actor(request: Request) -> str:
     """Who to record changes as; set by `require_user`."""
     identity: Identity = request.state.identity
@@ -215,13 +250,15 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class Credentials(BaseModel):
+    username: str = Field(min_length=1, max_length=100, pattern=NO_NUL)
     password: str = Field(min_length=1, max_length=1000, pattern=NO_NUL)
 
 
 class SessionOut(BaseModel):
     mode: Literal["password", "header", "none"]
     authenticated: bool = Field(description="Whether this request may use the API.")
-    user: str | None = Field(None, description="The user name the proxy sent (mode header).")
+    user: str | None = Field(None, description="Who is logged in.")
+    role: Literal["admin", "member"] | None = Field(None, description="What they may do.")
     csrf_token: str | None = Field(
         description=f"Send in {CSRF_HEADER} with requests that change something."
     )
@@ -304,26 +341,32 @@ def login(
     """Sets the session cookie. After too many wrong passwords, 429 with Retry-After."""
     if config.mode != "password":
         raise ProblemError(HTTPStatus.BAD_REQUEST, f"AUTH_MODE is {config.mode}: no password.")
-    client = _client(request, config)
+    # Counted per address and per user name: guessing one user's password from
+    # many addresses is limited too.
+    keys = (_client(request, config), f"user:{credentials.username.strip().lower()}")
     with config.login_lock:
-        wait = config.throttle.retry_after(client)
+        wait = config.throttle.retry_after(*keys)
         if wait is not None:
             raise ProblemError(
                 HTTPStatus.TOO_MANY_REQUESTS,
                 "Too many wrong passwords; try again later.",
                 headers={"Retry-After": str(wait)},
             )
-        # The first admin's password, until the login asks whose it is.
-        admin = users.first_admin(session)
-        if users.authenticate(session, admin.username, credentials.password) is None:
-            config.throttle.failed(client)
-            raise ProblemError(HTTPStatus.UNAUTHORIZED, "Wrong password.")
-        config.throttle.succeeded(client)
-    new = auth.log_in(session, datetime.now(UTC))
+        user = users.authenticate(session, credentials.username, credentials.password)
+        if user is None:
+            config.throttle.failed(*keys)
+            raise ProblemError(HTTPStatus.UNAUTHORIZED, "Wrong user name or password.")
+        config.throttle.succeeded(*keys)
+    new = auth.log_in(session, user, datetime.now(UTC))
     csrf = auth.csrf_token(config.signing_secret(), new.token)
     _set_cookie(request, response, config, new.token)
     return SessionOut(
-        mode=config.mode, authenticated=True, csrf_token=csrf, expires_at=new.expires_at
+        mode=config.mode,
+        authenticated=True,
+        user=user.username,
+        role=user.role.value,
+        csrf_token=csrf,
+        expires_at=new.expires_at,
     )
 
 
@@ -356,7 +399,8 @@ def get_session_state(request: Request, session: DbSession, config: AuthConfig) 
     return SessionOut(
         mode=config.mode,
         authenticated=True,
-        user=identity.user,
+        user=identity.username,
+        role=identity.role.value,
         csrf_token=identity.csrf_token,
         expires_at=identity.expires_at,
     )

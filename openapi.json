@@ -4713,6 +4713,13 @@
       },
       "Credentials": {
         "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Username"
+          },
           "password": {
             "type": "string",
             "maxLength": 1000,
@@ -4723,6 +4730,7 @@
         },
         "type": "object",
         "required": [
+          "username",
           "password"
         ],
         "title": "Credentials"
@@ -6074,7 +6082,23 @@
               }
             ],
             "title": "User",
-            "description": "The user name the proxy sent (mode header)."
+            "description": "Who is logged in."
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "member"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role",
+            "description": "What they may do."
           },
           "csrf_token": {
             "anyOf": [

@@ -30,7 +30,7 @@ from brzask import __version__
 from brzask.api.auth import Auth
 from brzask.api.clients import ApiClients
 from brzask.api.problems import problem_response
-from brzask.db.models import TokenScope
+from brzask.db.models import TokenScope, UserRole
 from brzask.mcp.runs import BackgroundRuns
 from brzask.services import tokens
 from brzask.services.replay import replay_pipeline
@@ -174,7 +174,12 @@ class McpEndpoint:
     def _identify(self, value: str) -> AgentIdentity | None:
         with self.sessions.begin() as session:
             token = tokens.authenticate_token(session, value, datetime.now(UTC))
-            if token is None or token.scope is TokenScope.FEED:
+            # Members have nothing of their own to work on yet.
+            if (
+                token is None
+                or token.scope is TokenScope.FEED
+                or token.user.role is not UserRole.ADMIN
+            ):
                 return None
             return AgentIdentity(token.name, token.scope)
 

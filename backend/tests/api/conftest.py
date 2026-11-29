@@ -112,7 +112,7 @@ def auth_settings(request: pytest.FixtureRequest) -> AuthSettings:
 
 def log_in(client: TestClient) -> str:
     """Log in with the password; the CSRF token for changing requests."""
-    response = client.post("/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
     assert response.status_code == 200
     token: str = response.json()["csrf_token"]
     return token

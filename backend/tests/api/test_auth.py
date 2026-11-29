@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from opentelemetry.metrics import NoOpMeterProvider
 from pydantic import SecretStr
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 from structlog.testing import capture_logs
 
@@ -16,7 +16,7 @@ from brzask.api.app import create_app
 from brzask.api.auth import CSRF_HEADER
 from brzask.api.metrics import prometheus_reader
 from brzask.config.settings import AuthSettings, ServerSettings
-from brzask.db.models import LoginSession, SourceStatus, User
+from brzask.db.models import Change, LoginSession, SourceStatus, User
 from brzask.services import auth, proposals, users
 from brzask.services.auth import FAILURES_PER_CLIENT, link_signature
 from brzask.services.sources import change_status
@@ -36,7 +36,7 @@ def client(app: FastAPI) -> TestClient:
 
 
 def log_in(client: TestClient) -> str:
-    response = client.post("/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
     assert response.status_code == 200
     token: str = response.json()["csrf_token"]
     return token
@@ -51,6 +51,7 @@ def test_api_needs_a_login(client: TestClient) -> None:
         "mode": "password",
         "authenticated": False,
         "user": None,
+        "role": None,
         "csrf_token": None,
         "expires_at": None,
     }
@@ -62,7 +63,7 @@ def test_probes_and_the_document_need_no_login(client: TestClient) -> None:
 
 
 def test_login_sets_a_session_cookie(client: TestClient) -> None:
-    response = client.post("/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
 
     assert response.status_code == 200
     body = response.json()
@@ -81,19 +82,24 @@ def test_login_sets_a_session_cookie(client: TestClient) -> None:
 
 
 def test_wrong_password(client: TestClient) -> None:
-    response = client.post("/api/v1/auth/login", json={"password": "guess"})
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": "guess"})
 
     assert response.status_code == 401
-    assert response.json()["detail"] == "Wrong password."
+    assert response.json()["detail"] == "Wrong user name or password."
     assert "set-cookie" not in response.headers
 
 
 def test_lockout_after_repeated_failures(client: TestClient) -> None:
     for _ in range(FAILURES_PER_CLIENT):
-        assert client.post("/api/v1/auth/login", json={"password": "guess"}).status_code == 401
+        assert (
+            client.post(
+                "/api/v1/auth/login", json={"username": "owner", "password": "guess"}
+            ).status_code
+            == 401
+        )
 
     # Even the right password is not checked while locked out.
-    response = client.post("/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
 
     assert response.status_code == 429
     assert 1 <= int(response.headers["retry-after"]) <= 15 * 60
@@ -111,7 +117,9 @@ def test_parallel_wrong_passwords_are_counted_one_by_one(
     monkeypatch.setattr(users, "first_admin", lambda session: User(username="owner"))
 
     def attempt(_: int) -> int:
-        return client.post("/api/v1/auth/login", json={"password": "guess"}).status_code
+        return client.post(
+            "/api/v1/auth/login", json={"username": "owner", "password": "guess"}
+        ).status_code
 
     with ThreadPoolExecutor(max_workers=FAILURES_PER_CLIENT * 2) as pool:
         statuses = list(pool.map(attempt, range(FAILURES_PER_CLIENT * 2)))
@@ -210,7 +218,10 @@ def test_no_password_login_in_mode_none(sessions: sessionmaker[Session]) -> None
     )
     client = TestClient(app)
 
-    assert client.post("/api/v1/auth/login", json={"password": "x"}).status_code == 400
+    assert (
+        client.post("/api/v1/auth/login", json={"username": "owner", "password": "x"}).status_code
+        == 400
+    )
     assert client.get("/api/v1/auth/session").json()["authenticated"] is True
     assert client.get("/api/v1/status").status_code == 200
 
@@ -241,7 +252,7 @@ def test_cookie_without_secure_for_plain_http(
     )
     client = TestClient(app)  # plain http
 
-    response = client.post("/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
 
     assert "secure" not in response.headers["set-cookie"].lower()
     assert client.get("/api/v1/status").status_code == 200
@@ -262,16 +273,17 @@ def test_lockout_is_per_client_behind_a_trusted_proxy(
     )
     proxy = TestClient(app, base_url="https://testserver", client=("10.0.0.5", 41000))
 
-    def attempt(client: str, password: str) -> int:
+    def attempt(client: str, password: str, username: str = "owner") -> int:
         response = proxy.post(
             "/api/v1/auth/login",
-            json={"password": password},
+            json={"username": username, "password": password},
             headers={"X-Forwarded-For": client},
         )
         return response.status_code
 
+    # Guesses at a name nobody has, so only the address's count reaches the limit.
     for _ in range(FAILURES_PER_CLIENT):
-        attempt("198.51.100.1", "guess")
+        attempt("198.51.100.1", "guess", username="mallory")
 
     assert attempt("198.51.100.1", PASSWORD) == 429
     assert attempt("198.51.100.2", PASSWORD) == 200
@@ -292,7 +304,9 @@ def test_cookie_is_secure_when_the_login_came_over_https(
     )
 
     def secure(client: TestClient, headers: dict[str, str] | None = None) -> bool:
-        response = client.post("/api/v1/auth/login", json={"password": PASSWORD}, headers=headers)
+        response = client.post(
+            "/api/v1/auth/login", json={"username": "owner", "password": PASSWORD}, headers=headers
+        )
         assert response.status_code == 200
         return "secure" in response.headers["set-cookie"].lower()
 
@@ -318,14 +332,16 @@ def _cookie(response: Response) -> str:
 
 
 def test_session_cookie_path_at_the_root(client: TestClient) -> None:
-    response = client.post("/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
 
     assert "path=/;" in _cookie(response) or _cookie(response).endswith("path=/")
 
 
 @pytest.mark.parametrize("base_url_setting", ["https://h.example/brzask"])
 def test_session_cookie_path_under_a_prefix(client: TestClient) -> None:
-    response = client.post("/brzask/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post(
+        "/brzask/api/v1/auth/login", json={"username": "owner", "password": PASSWORD}
+    )
 
     assert "path=/brzask/" in _cookie(response)
     assert client.get("/brzask/api/v1/status").status_code == 200
@@ -356,13 +372,17 @@ def test_auto_secure_from_an_https_base_url(
         server=ServerSettings.model_validate({"BASE_URL": "https://h.example/"}),
     )
     # Plain HTTP from a proxy that is not trusted: BASE_URL alone says HTTPS.
-    response = TestClient(app).post("/api/v1/auth/login", json={"password": PASSWORD})
+    response = TestClient(app).post(
+        "/api/v1/auth/login", json={"username": "owner", "password": PASSWORD}
+    )
 
     assert "secure" in _cookie(response)
 
 
 def log_in_at(client: TestClient, prefix: str) -> str:
-    response = client.post(f"{prefix}/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post(
+        f"{prefix}/api/v1/auth/login", json={"username": "owner", "password": PASSWORD}
+    )
     assert response.status_code == 200
     token: str = response.json()["csrf_token"]
     return token
@@ -374,7 +394,9 @@ def test_login_drops_a_cookie_left_at_the_root(client: TestClient) -> None:
     # last one, so a dead cookie from before the move would win every time.
     client.cookies.set("brzask_session", "dead", domain="testserver.local", path="/")
 
-    response = client.post("/brzask/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post(
+        "/brzask/api/v1/auth/login", json={"username": "owner", "password": PASSWORD}
+    )
 
     cleared = [c.lower() for c in response.headers.get_list("set-cookie")]
     assert any(("path=/;" in c or c.endswith("path=/")) and "max-age=0" in c for c in cleared)
@@ -408,7 +430,12 @@ def test_first_start_copies_the_hash_to_owner(
     session.refresh(owner)
     assert owner.password_hash == password_auth.password_hash.get_secret_value()  # type: ignore[union-attr]
     assert any("AUTH_PASSWORD_HASH" in entry["event"] for entry in logs)
-    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/auth/login", json={"username": "owner", "password": PASSWORD}
+        ).status_code
+        == 200
+    )
     client.__exit__(None, None, None)
 
 
@@ -420,8 +447,18 @@ def test_a_later_hash_setting_is_ignored(
 
     client = started(sessions, password_auth)
 
-    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 401
-    assert client.post("/api/v1/auth/login", json={"password": "the stored one"}).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/auth/login", json={"username": "owner", "password": PASSWORD}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/login", json={"username": "owner", "password": "the stored one"}
+        ).status_code
+        == 200
+    )
     client.__exit__(None, None, None)
 
 
@@ -438,3 +475,84 @@ def test_startup_warns_when_nobody_can_log_in(
     assert any(
         entry["log_level"] == "warning" and "nobody can log in" in entry["event"] for entry in logs
     )
+
+
+def test_login_needs_the_user_name(client: TestClient) -> None:
+    body = client.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
+
+    assert (body.json()["user"], body.json()["role"]) == ("owner", "admin")
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 422
+
+
+def test_login_ignores_case_and_spaces_in_the_user_name(client: TestClient) -> None:
+    response = client.post("/api/v1/auth/login", json={"username": " OWNER ", "password": PASSWORD})
+
+    assert response.status_code == 200
+    assert response.json()["user"] == "owner"
+
+
+def test_wrong_user_and_wrong_password_answer_alike(client: TestClient) -> None:
+    nobody = client.post("/api/v1/auth/login", json={"username": "nobody", "password": PASSWORD})
+    wrong = client.post("/api/v1/auth/login", json={"username": "owner", "password": "guess"})
+
+    assert nobody.status_code == wrong.status_code == 401
+    assert nobody.json()["detail"] == wrong.json()["detail"]
+
+
+def test_each_user_logs_in_with_their_own_password(client: TestClient, make: Factories) -> None:
+    make.user("alice", password_hash=auth.hash_password("hers"))
+
+    assert (
+        client.post(
+            "/api/v1/auth/login", json={"username": "alice", "password": PASSWORD}
+        ).status_code
+        == 401
+    )
+    response = client.post("/api/v1/auth/login", json={"username": "alice", "password": "hers"})
+    assert response.json()["user"] == "alice"
+    assert client.get("/api/v1/auth/session").json()["user"] == "alice"
+
+
+def test_five_failures_for_one_user_lock_that_user_from_any_address(
+    sessions: sessionmaker[Session], password_auth: AuthSettings
+) -> None:
+    settings = AuthSettings.model_validate(
+        {**password_auth.model_dump(exclude={"trusted_proxies"}), "TRUSTED_PROXIES": "10.0.0.0/24"}
+    )
+    _, registry = prometheus_reader()
+    app = create_app(
+        sessions,
+        metrics_registry=registry,
+        meter_provider=NoOpMeterProvider(),
+        auth_settings=settings,
+    )
+    proxy = TestClient(app, base_url="https://testserver", client=("10.0.0.5", 4000))
+
+    def attempt(n: int, password: str) -> int:
+        headers = {"X-Forwarded-For": f"203.0.113.{n}"}
+        body = {"username": "owner", "password": password}
+        return proxy.post("/api/v1/auth/login", json=body, headers=headers).status_code
+
+    assert [attempt(n, "guess") for n in range(FAILURES_PER_CLIENT)] == [401] * FAILURES_PER_CLIENT
+    assert attempt(99, PASSWORD) == 429
+
+
+def test_a_disabled_users_session_stops_working(client: TestClient, session: Session) -> None:
+    log_in(client)
+
+    session.execute(
+        update(User).where(User.username == "owner").values(disabled_at=datetime.now(UTC))
+    )
+    session.flush()
+
+    assert client.get("/api/v1/status").status_code == 401
+
+
+def test_changes_are_recorded_as_the_user(client: TestClient, session: Session) -> None:
+    csrf = log_in(client)
+
+    response = client.post("/api/v1/interests", json={"topic": "AI"}, headers={CSRF_HEADER: csrf})
+
+    assert response.status_code == 201, response.text
+    change = session.scalars(select(Change).where(Change.action == "interest.add")).one()
+    assert change.actor == "user:owner"

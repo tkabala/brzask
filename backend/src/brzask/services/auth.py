@@ -27,8 +27,8 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy.orm import Session
 
-from brzask.db.models import LoginSession
-from brzask.repositories import LoginSessionRepository, UserRepository
+from brzask.db.models import LoginSession, User
+from brzask.repositories import LoginSessionRepository
 
 # How long a login lasts; logging in again starts a new one.
 SESSION_LIFETIME = timedelta(days=30)
@@ -136,26 +136,25 @@ class NewLogin:
     expires_at: datetime
 
 
-def log_in(session: Session, now: datetime) -> NewLogin:
-    """Start a session; expired ones are cleared on the way."""
+def log_in(session: Session, user: User, now: datetime) -> NewLogin:
+    """Start a session for `user`; expired ones are cleared on the way."""
     logins = LoginSessionRepository(session)
     logins.delete_expired(now)
     token = secrets.token_urlsafe(32)
-    # The password is the first admin's until each user logs in with their own.
-    admin = UserRepository(session).first_admin()
-    if admin is None:
-        raise RuntimeError("no enabled admin")
-    login = logins.add(admin.id, token_hash(token), now + SESSION_LIFETIME)
+    login = logins.add(user.id, token_hash(token), now + SESSION_LIFETIME)
     return NewLogin(token, login.expires_at)
 
 
 def current_login(session: Session, token: str, now: datetime) -> LoginSession | None:
-    """The valid session for a cookie value, its last use updated now and then."""
+    """The valid session for a cookie value, its last use updated now and then.
+
+    None also when its user has been disabled since.
+    """
     logins = LoginSessionRepository(session)
     login = logins.find_valid(token_hash(token), now)
-    if login is not None and (
-        login.last_used_at is None or now - login.last_used_at >= TOUCH_INTERVAL
-    ):
+    if login is None or login.user.disabled_at is not None:
+        return None
+    if login.last_used_at is None or now - login.last_used_at >= TOUCH_INTERVAL:
         logins.touch(login, now)
     return login
 
@@ -167,7 +166,7 @@ def log_out(session: Session, token: str) -> bool:
 
 @dataclass
 class LoginThrottle:
-    """Counts failed logins in a sliding window, per client and overall.
+    """Counts failed logins in a sliding window, per client, per user name and overall.
 
     Kept in memory: a restart forgets it, which only gives back a few tries.
     """
@@ -177,28 +176,32 @@ class LoginThrottle:
     _all: deque[float] = field(default_factory=deque)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def retry_after(self, client: str) -> int | None:
-        """Seconds until `client` may try again, or None when it may now."""
+    def retry_after(self, *keys: str) -> int | None:
+        """Seconds until all of `keys` (a client, a user name) may try again, or None."""
         with self._lock:
             now = self.clock()
             self._expire(now)
             waits = []
-            mine = self._failures.get(client)
-            if mine is not None and len(mine) >= FAILURES_PER_CLIENT:
-                waits.append(mine[-FAILURES_PER_CLIENT] + FAILURE_WINDOW_SECONDS - now)
+            for key in keys:
+                mine = self._failures.get(key)
+                if mine is not None and len(mine) >= FAILURES_PER_CLIENT:
+                    waits.append(mine[-FAILURES_PER_CLIENT] + FAILURE_WINDOW_SECONDS - now)
             if len(self._all) >= FAILURES_OVERALL:
                 waits.append(self._all[-FAILURES_OVERALL] + FAILURE_WINDOW_SECONDS - now)
             return max(1, int(max(waits)) + 1) if waits else None
 
-    def failed(self, client: str) -> None:
+    def failed(self, *keys: str) -> None:
+        """One failed try, counted against each key and once overall."""
         with self._lock:
             now = self.clock()
-            self._failures.setdefault(client, deque()).append(now)
+            for key in keys:
+                self._failures.setdefault(key, deque()).append(now)
             self._all.append(now)
 
-    def succeeded(self, client: str) -> None:
+    def succeeded(self, *keys: str) -> None:
         with self._lock:
-            self._failures.pop(client, None)
+            for key in keys:
+                self._failures.pop(key, None)
 
     def _expire(self, now: float) -> None:
         cutoff = now - FAILURE_WINDOW_SECONDS

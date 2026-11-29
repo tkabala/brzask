@@ -10,6 +10,7 @@ from brzask.services.auth import (
     FAILURES_PER_CLIENT,
     LoginThrottle,
 )
+from tests.factories import Factories
 
 NOW = datetime(2026, 10, 21, 9, tzinfo=UTC)
 
@@ -86,8 +87,8 @@ def test_success_clears_a_client_but_not_the_overall_count() -> None:
     assert throttle.retry_after("someone-new") is not None
 
 
-def test_sessions(session: Session) -> None:
-    new = auth.log_in(session, NOW)
+def test_sessions(session: Session, make: Factories) -> None:
+    new = auth.log_in(session, make.owner(), NOW)
 
     assert new.expires_at == NOW + auth.SESSION_LIFETIME
     login = auth.current_login(session, new.token, NOW)
@@ -100,8 +101,8 @@ def test_sessions(session: Session) -> None:
     assert not auth.log_out(session, new.token)
 
 
-def test_last_use_is_written_now_and_then(session: Session) -> None:
-    new = auth.log_in(session, NOW)
+def test_last_use_is_written_now_and_then(session: Session, make: Factories) -> None:
+    new = auth.log_in(session, make.owner(), NOW)
     auth.current_login(session, new.token, NOW)
 
     soon = auth.current_login(session, new.token, NOW + timedelta(minutes=5))
@@ -111,9 +112,9 @@ def test_last_use_is_written_now_and_then(session: Session) -> None:
     assert later.last_used_at == NOW + auth.TOUCH_INTERVAL
 
 
-def test_logging_in_clears_expired_sessions(session: Session) -> None:
-    old = auth.log_in(session, NOW - auth.SESSION_LIFETIME - timedelta(1))
-    auth.log_in(session, NOW)
+def test_logging_in_clears_expired_sessions(session: Session, make: Factories) -> None:
+    old = auth.log_in(session, make.owner(), NOW - auth.SESSION_LIFETIME - timedelta(1))
+    auth.log_in(session, make.owner(), NOW)
 
     assert not auth.log_out(session, old.token)
 
@@ -150,3 +151,22 @@ def test_client_address_behind_trusted_proxies() -> None:
 def test_header_csrf_tokens_differ_from_session_ones() -> None:
     assert auth.header_csrf_token("a" * 32, "alice") != auth.header_csrf_token("a" * 32, "bob")
     assert auth.header_csrf_token("a" * 32, "alice") != auth.csrf_token("a" * 32, "alice")
+
+
+def test_a_disabled_users_session_is_no_login(session: Session, make: Factories) -> None:
+    alice = make.user("alice")
+    new = auth.log_in(session, alice, NOW)
+
+    alice.disabled_at = NOW
+
+    assert auth.current_login(session, new.token, NOW) is None
+
+
+def test_failures_count_against_every_key_and_once_overall() -> None:
+    throttle = LoginThrottle(clock=lambda: 0.0)
+    for n in range(FAILURES_PER_CLIENT):
+        throttle.failed(f"client-{n}", "user:owner")
+
+    assert throttle.retry_after("client-new", "user:owner") is not None
+    assert throttle.retry_after("client-new", "user:alice") is None
+    assert len(throttle._all) == FAILURES_PER_CLIENT

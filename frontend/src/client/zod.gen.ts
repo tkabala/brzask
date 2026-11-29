@@ -125,6 +125,7 @@ export const zConversationSourceOut = z.object({
  * Credentials
  */
 export const zCredentials = z.object({
+    username: z.string().min(1).max(100).regex(/^[^\x00]*$/),
     password: z.string().min(1).max(1000).regex(/^[^\x00]*$/)
 });
 
@@ -497,6 +498,7 @@ export const zSessionOut = z.object({
     ]),
     authenticated: z.boolean(),
     user: z.string().nullish(),
+    role: z.enum(['admin', 'member']).nullish(),
     csrf_token: z.string().nullable(),
     expires_at: z.iso.datetime().nullish()
 });

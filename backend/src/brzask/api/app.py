@@ -50,7 +50,7 @@ from brzask.api import (
     status,
     web,
 )
-from brzask.api.auth import Auth, require_user
+from brzask.api.auth import Auth, require_admin, require_user
 from brzask.api.clients import ApiClients
 from brzask.config import get_settings
 from brzask.config.settings import AuthSettings, ServerSettings
@@ -171,7 +171,7 @@ def create_app(
 
     api = APIRouter(
         prefix=API_PREFIX,
-        dependencies=[Depends(require_user)],
+        dependencies=[Depends(require_user), Depends(require_admin)],
         responses=problems.responses(HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN),
     )
     for module in (

@@ -425,7 +425,7 @@ def test_sentry_gets_no_secrets_of_a_failed_request(sentry_envelopes: list[str])
     client = TestClient(app, raise_server_exceptions=False)
     client.post(
         "/login",
-        json={"password": password, "note": note},
+        json={"username": "owner", "password": password, "note": note},
         cookies={"brzask_session": cookie},
         headers={
             "Authorization": f"Basic {credentials}",

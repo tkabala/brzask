@@ -124,7 +124,7 @@ def test_a_wrong_token_is_not_saved_by_a_session(client: TestClient) -> None:
     from tests.api.conftest import PASSWORD
 
     https = TestClient(client.app, base_url="https://testserver")
-    https.post("/api/v1/auth/login", json={"password": PASSWORD})
+    https.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
 
     assert https.get("/api/v1/status").status_code == 200
     response = https.get("/api/v1/status", headers={"Authorization": "Bearer brz_wrong"})
@@ -178,7 +178,7 @@ def test_other_authorization_does_not_hide_a_session(client: TestClient) -> None
     from tests.api.conftest import PASSWORD
 
     https = TestClient(client.app, base_url="https://testserver")
-    https.post("/api/v1/auth/login", json={"password": PASSWORD})
+    https.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
 
     response = https.get("/api/v1/status", headers={"Authorization": "Basic dXNlcjpwYXNz"})
 

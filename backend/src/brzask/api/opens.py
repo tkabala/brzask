@@ -15,6 +15,7 @@ from brzask.api import problems
 from brzask.api.auth import AuthConfig, SessionCookie, identify
 from brzask.api.deps import MAX_API_ID, NO_NUL, DbSession
 from brzask.api.problems import ProblemError
+from brzask.db.models import UserRole
 from brzask.services import auth
 from brzask.services.opens import article_link, open_article
 from brzask.urls import at_second
@@ -107,11 +108,12 @@ def _check_access(
     sig: str | None,
 ) -> None:
     """Links are opened from feed readers and mail, which send no session: a
-    valid signature is enough, and an authenticated request works without one."""
+    valid signature is enough, and an admin's request works without one."""
     if config.mode == "none":
         return
     if auth.link_signature_matches(config.signing_secret(), article_id, sig, t):
         return
-    if identify(request, session, config, token) is not None:
+    identity = identify(request, session, config, token)
+    if identity is not None and identity.role is UserRole.ADMIN:
         return
     raise ProblemError(HTTPStatus.UNAUTHORIZED, "This link is not signed; log in to open it.")

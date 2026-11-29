@@ -477,6 +477,10 @@ export type ConversationSourceOut = {
  */
 export type Credentials = {
     /**
+     * Username
+     */
+    username: string;
+    /**
      * Password
      */
     password: string;
@@ -1301,9 +1305,15 @@ export type SessionOut = {
     /**
      * User
      *
-     * The user name the proxy sent (mode header).
+     * Who is logged in.
      */
     user?: string | null;
+    /**
+     * Role
+     *
+     * What they may do.
+     */
+    role?: 'admin' | 'member' | null;
     /**
      * Csrf Token
      *

@@ -1,15 +1,16 @@
 """AUTH_MODE=header: the user name from a reverse proxy, believed only from TRUSTED_PROXIES."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import feedparser
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from brzask.config.settings import AuthSettings
-from brzask.db.models import TokenScope
+from brzask.db.models import TokenScope, User
 from brzask.services.auth import header_csrf_token, link_signature
 from brzask.services.tokens import create_token
 from brzask.services.users import first_admin
@@ -26,6 +27,12 @@ def auth_settings() -> AuthSettings:
     return AuthSettings.model_validate(
         {"mode": "header", "session_secret": SECRET, "TRUSTED_PROXIES": "10.0.0.0/24"}
     )
+
+
+@pytest.fixture(autouse=True)
+def alice(make: Factories) -> None:
+    """The user the proxy names."""
+    make.user("alice")
 
 
 def from_(app: FastAPI, address: tuple[str, int]) -> TestClient:
@@ -83,7 +90,9 @@ def test_changes_need_the_users_csrf_token(app: FastAPI, make: Factories) -> Non
 
 
 def test_no_password_login(app: FastAPI) -> None:
-    response = from_(app, PROXY).post("/api/v1/auth/login", json={"password": "x"})
+    response = from_(app, PROXY).post(
+        "/api/v1/auth/login", json={"username": "owner", "password": "x"}
+    )
 
     assert response.status_code == 400
 
@@ -145,3 +154,34 @@ def test_feed_links_use_the_public_origin_behind_a_trusted_proxy(
     assert entry.link.startswith("https://news.example/open?id=")
     [entry] = feedparser.parse(forged.content).entries
     assert entry.link.startswith("http://news.example/open?id=")
+
+
+def test_header_naming_nobody_is_403_with_the_fix(app: FastAPI) -> None:
+    proxy = from_(app, PROXY)
+
+    response = proxy.get("/api/v1/status", headers={"Remote-User": "carol"})
+
+    assert response.status_code == 403
+    assert "brzask users rename" in response.json()["detail"]
+    assert "'carol'" in response.json()["detail"]
+
+
+def test_session_state_for_an_unknown_header_user_is_not_authenticated(app: FastAPI) -> None:
+    state = from_(app, PROXY).get("/api/v1/auth/session", headers={"Remote-User": "carol"})
+
+    assert state.json()["authenticated"] is False
+
+
+def test_header_names_the_user_ignoring_case(app: FastAPI) -> None:
+    state = from_(app, PROXY).get("/api/v1/auth/session", headers={"Remote-User": "ALICE"})
+
+    assert (state.json()["user"], state.json()["role"]) == ("alice", "admin")
+
+
+def test_a_disabled_header_user_is_refused(app: FastAPI, session: Session, make: Factories) -> None:
+    session.execute(
+        update(User).where(User.username == "alice").values(disabled_at=datetime.now(UTC))
+    )
+    session.flush()
+
+    assert from_(app, PROXY).get("/api/v1/status", headers=USER).status_code == 403

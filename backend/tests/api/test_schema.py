@@ -50,7 +50,7 @@ _session: dict[str, str] = {}
 def logged_in(app: FastAPI) -> Iterator[None]:
     """Log in on the test's app; Schemathesis sends the session as auth."""
     client = TestClient(app, base_url="https://testserver")
-    response = client.post("/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
     _session.update(token=client.cookies["brzask_session"], csrf=response.json()["csrf_token"])
     yield
     _session.clear()

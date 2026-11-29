@@ -19,7 +19,7 @@ from brzask.api.auth import AuthConfig, public_origin
 from brzask.api.deps import NO_NUL, DbSession
 from brzask.api.problems import ProblemError
 from brzask.config import get_settings
-from brzask.db.models import TokenScope
+from brzask.db.models import TokenScope, UserRole
 from brzask.services import digests, tokens
 
 router = APIRouter(tags=["digests"])
@@ -102,7 +102,10 @@ def _feed_token(session: DbSession, value: str | None) -> bool:
     if value is None:
         return False
     token = tokens.authenticate_token(session, value, datetime.now(UTC))
-    return token is not None and token.scope is TokenScope.FEED
+    # Members have no digest of their own yet.
+    return (
+        token is not None and token.scope is TokenScope.FEED and token.user.role is UserRole.ADMIN
+    )
 
 
 def _etags(header: str) -> set[str]:

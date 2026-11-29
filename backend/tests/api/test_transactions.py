@@ -45,7 +45,7 @@ def test_commit_comes_before_the_response(app: FastAPI, order: list[str]) -> Non
 
     client = TestClient(recording, base_url="https://testserver")
 
-    response = client.post("/api/v1/auth/login", json={"password": PASSWORD})
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": PASSWORD})
 
     assert response.status_code == 200
     assert order == ["commit", "response"]
