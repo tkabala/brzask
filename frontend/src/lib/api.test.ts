@@ -8,15 +8,16 @@ describe('toApiProblem', () => {
       response,
     )
 
-    expect(error).toBeInstanceOf(ApiProblem)
+    assert(error instanceof ApiProblem)
     expect(error.message).toBe('Later.')
-    expect((error as ApiProblem).retryAfter).toBe(60)
+    expect(error.retryAfter).toBe(60)
   })
 
   it('stands in for a body that is no problem', () => {
     const response = new Response(null, { status: 502, statusText: 'Bad Gateway' })
-    const error = toApiProblem('<html>proxy error</html>', response) as ApiProblem
+    const error = toApiProblem('<html>proxy error</html>', response)
 
+    assert(error instanceof ApiProblem)
     expect(error.problem).toEqual({ title: 'Bad Gateway', status: 502 })
     expect(error.retryAfter).toBeNull()
   })
