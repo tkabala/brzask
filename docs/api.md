@@ -27,16 +27,18 @@ see [Reverse proxy](reverse-proxy.md#under-a-path).
 
 `AUTH_MODE` decides who may use the API:
 
-- **`password`** (the default): one password, its argon2 hash in
-  `AUTH_PASSWORD_HASH`. Make the hash with `brzask hash-password`.
+- **`password`** (the default): each user logs in with a user name and a
+  password. See [Users](#users).
 - **`header`**: a reverse proxy that authenticates (Authelia, Authentik,
   oauth2-proxy, ...) puts the user name in `AUTH_HEADER` (`Remote-User` by
-  default). See [Behind an authenticating proxy](#behind-an-authenticating-proxy).
-- **`none`**: no login at all. Anyone who reaches the port can read and change
-  everything, and the server says so in a warning at every start. Use it only
-  on a machine nobody else can reach.
+  default); it must name an existing user. See
+  [Behind an authenticating proxy](#behind-an-authenticating-proxy).
+- **`none`**: no login at all. Every request acts as the first admin: anyone
+  who reaches the port can read and change everything, and the server says so
+  in a warning at every start. Use it only on a machine nobody else can reach.
 
-With a password, `POST /api/v1/auth/login` with `{"password": "..."}` sets the
+With a password, `POST /api/v1/auth/login` with
+`{"username": "...", "password": "..."}` sets the
 `brzask_session` cookie: a random session token, `HttpOnly`, `Secure`,
 `SameSite=Lax`, valid for 30 days. The server stores only its SHA-256.
 
@@ -48,7 +50,8 @@ read nor compute it. `GET /api/v1/auth/session` tells the page whether it is
 logged in (and returns the token again), and `POST /api/v1/auth/logout` ends
 the session for good, wherever its cookie was copied.
 
-After 5 wrong passwords from one address within 15 minutes, or 20 from
+A wrong user name and a wrong password get the same answer. After 5 wrong
+passwords from one address or for one user name within 15 minutes, or 20 from
 anywhere, login answers 429 with `Retry-After` and does not check passwords
 until the oldest failure is 15 minutes old. The count lives in memory and
 restarts with the server.
@@ -61,12 +64,32 @@ over HTTPS: directly, or through a proxy in `TRUSTED_PROXIES` that sends
 TLS proxy, list it in `TRUSTED_PROXIES` (or set `true`), so the cookie is never
 sent over plain HTTP.
 
+### Users
+
+Users are managed from the command line (`docker compose exec api brzask users …`):
+
+```console
+$ brzask users list
+$ brzask users create alice --admin     # asks for her password
+$ brzask users passwd alice
+$ brzask users rename owner tomek
+$ brzask users disable alice           # ends her sessions; her tokens stop working
+```
+
+A new install has one admin, `owner`. At its first start, while no user has a
+password, `owner` gets the one whose hash is in `AUTH_PASSWORD_HASH` (written
+by `brzask setup`); after that the setting is ignored, and passwords change
+with `brzask users passwd`. Admins may do everything. Members can log in, but
+until they have profiles of their own the API answers them 403. There is always
+at least one enabled admin: the last one cannot be disabled or made a member.
+Changes are recorded as `user:<name>`.
+
 ### API tokens
 
 Scripts and agents use a token instead of a login:
 
 ```console
-$ brzask tokens create backup-script --scope read
+$ brzask tokens create backup-script --scope read [--user alice]
 brz_...
 $ curl -H "Authorization: Bearer brz_..." https://brzask.example/api/v1/status
 ```
@@ -96,7 +119,9 @@ With `AUTH_MODE=header`, brzask believes the header only when the connection
 itself comes from one of `TRUSTED_PROXIES` (addresses or networks, comma
 separated, e.g. `172.18.0.0/16` for a Docker network). The address is that of
 the connection, not of `X-Forwarded-For`, which any client can send. From
-anywhere else the header is ignored and the API answers 401.
+anywhere else the header is ignored and the API answers 401. The header must
+name an existing, enabled user (ignoring case); another name gets 403 with the
+`brzask users` command that adds it.
 
 - The proxy must set the header itself and drop any copy a client sends;
   otherwise anyone who can reach the proxy can claim to be anyone.

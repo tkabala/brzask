@@ -223,6 +223,12 @@ the user name in a header, `Remote-User` by default (`AUTH_HEADER`). The
 header is read only from `TRUSTED_PROXIES`, which header mode requires, so
 make sure the proxy removes the header from what the browser sends.
 
+The header must name a brzask user (ignoring case); a name brzask does not
+know gets 403 with the command that adds it. A new install has one admin,
+`owner`: rename it to the name your proxy sends, or add more people, with
+`docker compose exec api brzask users rename owner <name>` or
+`brzask users create <name> --admin --no-password`.
+
 ```sh
 # .env
 AUTH_MODE=header

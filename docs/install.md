@@ -38,6 +38,10 @@ through `<NAME>_FILE` variables; compose ignores `DB_PASSWORD`,
 as it is. To change one of them, edit its file and restart. Other secrets,
 such as `JINA_API_KEY`, go in `.env`.
 
+The password `setup` asks for is the one of the first user, `owner`; log in
+with that name. `brzask users` adds people and changes names and passwords,
+see [Users](api.md#users).
+
 Compose itself reads a few variables from the same `.env`:
 
 | Variable | Default | What it sets |

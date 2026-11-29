@@ -17,8 +17,8 @@ with credit to you, unless you would rather not be named.
 
 ## What brzask protects against
 
-- **Access to the web app and API.** A password (argon2 hash) and a session
-  cookie (`HttpOnly`, `SameSite`, `Secure` over HTTPS), or a reverse proxy that
+- **Access to the web app and API.** Each user's password (argon2 hash) and a
+  session cookie (`HttpOnly`, `SameSite`, `Secure` over HTTPS), or a reverse proxy that
   names the user, accepted only from `TRUSTED_PROXIES`. Requests that change
   something need a CSRF token. Agents use API tokens limited to a scope; see
   [Authentication](docs/api.md) and [Agents](docs/agents.md).

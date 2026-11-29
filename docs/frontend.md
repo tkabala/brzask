@@ -12,7 +12,8 @@ $ just dev     # the app on http://localhost:5173
 
 `just api` needs a way to log in: put `AUTH_PASSWORD_HASH` (from
 `brzask hash-password`) and `AUTH_SESSION_SECRET` (e.g. `openssl rand -hex 32`)
-in `.env`, or `AUTH_MODE=none` on a machine nobody else can reach.
+in `.env` and log in as `owner`, or set `AUTH_MODE=none` on a machine nobody
+else can reach.
 
 The Vite dev server passes `/api`, `/open`, `/healthz` and `/readyz` on to the
 API (`BRZASK_API` points it elsewhere), so the app and the API share one
@@ -69,7 +70,7 @@ that only takes props (`src/features/<screen>/`).
 
 `src/demo/handlers.ts` is the API on demo data (`src/demo/data.ts`), written by
 hand with [MSW](https://mswjs.io/): the same paths, cursor pages and problem
-details as the server, a session (the password is `demo`), and changes that
+details as the server, a session (user name and password `demo`), and changes that
 last until the next story or test. Storybook and the tests share it.
 
 The demo data is the instance `brzask seed-demo` writes to a database, as of
@@ -112,7 +113,7 @@ TanStack Query options (`getTodayDigestOptions()`, `loginMutation()`, ...).
 ## Logging in
 
 The root layout asks `GET /api/v1/auth/session` first and shows the app only
-when the API may be used. Otherwise it shows the password form, or with
+when the API may be used. Otherwise it shows the login form (user name and password), or with
 `AUTH_MODE=header` a note to sign in through the proxy. Pages fetch their
 data in components, not in route loaders, because loaders would run before
 the session is known. A 401 from any request asks for the session again, so
