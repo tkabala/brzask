@@ -12,9 +12,8 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from brzask.db.models import ApiToken, ChangeStatus, TokenScope
+from brzask.db.models import ApiToken, ChangeStatus, TokenScope, User
 from brzask.repositories import ApiTokenRepository, ChangeRepository
-from brzask.services import users
 from brzask.services.auth import TOUCH_INTERVAL, token_hash
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 
@@ -26,20 +25,18 @@ MAX_NAME = 100
 
 
 def create_token(
-    session: Session, name: str, scope: TokenScope, *, actor: str
+    session: Session, name: str, scope: TokenScope, *, user: User, actor: str
 ) -> tuple[ApiToken, str]:
     """A new token and its value, which is not stored and cannot be shown again."""
     name = name.strip()
     if not name or len(name) > MAX_NAME:
         raise ServiceError(f"a token name needs 1 to {MAX_NAME} characters")
     tokens = ApiTokenRepository(session)
-    if tokens.get_by_name(name) is not None:
-        raise ConflictError(f"a token named {name!r} already exists")
+    if tokens.get_by_name(user.id, name) is not None:
+        raise ConflictError(f"{user.username} already has a token named {name!r}")
     value = TOKEN_PREFIX + secrets.token_urlsafe(32)
-    # Every token belongs to the first admin until tokens are made for a chosen user.
-    owner = users.first_admin(session)
     token = tokens.add(
-        user_id=owner.id,
+        user_id=user.id,
         name=name,
         prefix=value[:SHOWN_CHARS],
         token_hash=token_hash(value),
@@ -51,22 +48,22 @@ def create_token(
         entity_type="api_token",
         entity_id=str(token.id),
         status=ChangeStatus.APPLIED,
-        after={"name": name, "scope": scope.value},
+        after={"name": name, "scope": scope.value, "user": user.username},
     )
     return token, value
 
 
 def list_tokens(session: Session) -> Sequence[ApiToken]:
-    """Every token by name, revoked ones included."""
+    """Every token by user and name, revoked ones included."""
     return ApiTokenRepository(session).find()
 
 
-def revoke_token(session: Session, name: str, now: datetime, *, actor: str) -> bool:
+def revoke_token(session: Session, name: str, now: datetime, *, user: User, actor: str) -> bool:
     """Stop a token from working. False when it was already revoked."""
     tokens = ApiTokenRepository(session)
-    token = tokens.get_by_name(name)
+    token = tokens.get_by_name(user.id, name)
     if token is None:
-        raise NotFoundError(f"no token {name!r}")
+        raise NotFoundError(f"{user.username} has no token {name!r}")
     if token.revoked_at is not None:
         return False
     tokens.revoke(token, now)
@@ -76,7 +73,7 @@ def revoke_token(session: Session, name: str, now: datetime, *, actor: str) -> b
         entity_type="api_token",
         entity_id=str(token.id),
         status=ChangeStatus.APPLIED,
-        before={"name": name, "scope": token.scope.value},
+        before={"name": name, "scope": token.scope.value, "user": user.username},
     )
     return True
 
@@ -85,6 +82,8 @@ def authenticate_token(session: Session, value: str, now: datetime) -> ApiToken 
     """The usable token with this value, its last use updated now and then."""
     tokens = ApiTokenRepository(session)
     token = tokens.find_usable(token_hash(value))
+    if token is not None and token.user.disabled_at is not None:
+        return None
     if token is not None and (
         token.last_used_at is None or now - token.last_used_at >= TOUCH_INTERVAL
     ):

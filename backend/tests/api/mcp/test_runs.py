@@ -23,6 +23,7 @@ from brzask.mcp.runs import BackgroundRuns
 from brzask.repositories import RunRepository
 from brzask.services.runs import Pipeline, RunContext
 from brzask.services.tokens import create_token
+from brzask.services.users import first_admin
 from tests.api.mcp.conftest import Connect, data, error_text
 from tests.factories import Factories
 
@@ -62,19 +63,25 @@ def session(sessions: sessionmaker[Session]) -> Iterator[Session]:
 @pytest.fixture
 def read_token(sessions: sessionmaker[Session]) -> str:
     with sessions.begin() as session:
-        return create_token(session, "reader", TokenScope.READ, actor="test")[1]
+        return create_token(
+            session, "reader", TokenScope.READ, user=first_admin(session), actor="test"
+        )[1]
 
 
 @pytest.fixture
 def write_token(sessions: sessionmaker[Session]) -> str:
     with sessions.begin() as session:
-        return create_token(session, "claude", TokenScope.WRITE, actor="test")[1]
+        return create_token(
+            session, "claude", TokenScope.WRITE, user=first_admin(session), actor="test"
+        )[1]
 
 
 @pytest.fixture
 def propose_token(sessions: sessionmaker[Session]) -> str:
     with sessions.begin() as session:
-        return create_token(session, "helper", TokenScope.PROPOSE, actor="test")[1]
+        return create_token(
+            session, "helper", TokenScope.PROPOSE, user=first_admin(session), actor="test"
+        )[1]
 
 
 @pytest.fixture
@@ -243,7 +250,7 @@ async def test_any_agent_token_may_start_a_replay(
     source = make.source("Quiet")
     session.commit()
     with sessions.begin() as s:
-        token = create_token(s, "agent", TokenScope(scope), actor="test")[1]
+        token = create_token(s, "agent", TokenScope(scope), user=first_admin(s), actor="test")[1]
 
     async with connect(token) as client:
         started = data(await client.call_tool("start_replay", {"exclude_source_ids": [source.id]}))

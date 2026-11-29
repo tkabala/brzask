@@ -28,8 +28,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy.orm import Session
 
 from brzask.db.models import LoginSession
-from brzask.repositories import LoginSessionRepository
-from brzask.services import users
+from brzask.repositories import LoginSessionRepository, UserRepository
 
 # How long a login lasts; logging in again starts a new one.
 SESSION_LIFETIME = timedelta(days=30)
@@ -143,7 +142,10 @@ def log_in(session: Session, now: datetime) -> NewLogin:
     logins.delete_expired(now)
     token = secrets.token_urlsafe(32)
     # The password is the first admin's until each user logs in with their own.
-    login = logins.add(users.first_admin(session).id, token_hash(token), now + SESSION_LIFETIME)
+    admin = UserRepository(session).first_admin()
+    if admin is None:
+        raise RuntimeError("no enabled admin")
+    login = logins.add(admin.id, token_hash(token), now + SESSION_LIFETIME)
     return NewLogin(token, login.expires_at)
 
 

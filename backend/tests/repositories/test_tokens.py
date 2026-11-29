@@ -19,7 +19,7 @@ def test_add_and_find_by_hash(session: Session, make: Factories) -> None:
 
     assert tokens.find_usable("h1") is token
     assert tokens.find_usable("unknown") is None
-    assert tokens.get_by_name("agent") is token
+    assert tokens.get_by_name(owner, "agent") is token
 
 
 def test_revoked_tokens_are_not_usable(session: Session, make: Factories) -> None:

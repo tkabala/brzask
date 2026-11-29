@@ -4,15 +4,24 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 import typer
+from sqlalchemy.orm import Session
 
 from brzask.cli.common import ACTOR, errors_as_messages, local, table, unit_of_work
 from brzask.config import get_settings
-from brzask.db.models import TokenScope
-from brzask.services import tokens
+from brzask.db.models import TokenScope, User
+from brzask.services import tokens, users
 
 app = typer.Typer(no_args_is_help=True, help="Create, list and revoke API tokens.")
 
 TokenName = Annotated[str, typer.Argument(help="Token name, e.g. the script that uses it.")]
+UserOption = Annotated[
+    str | None,
+    typer.Option("--user", "-u", help="Whose token; the first admin when left out."),
+]
+
+
+def _owner(session: Session, name: str | None) -> User:
+    return users.first_admin(session) if name is None else users.get_user(session, name)
 
 
 @app.command()
@@ -29,10 +38,13 @@ def create(
             ),
         ),
     ] = TokenScope.READ,
+    user: UserOption = None,
 ) -> None:
     """Create a token; it is shown once, here."""
     with errors_as_messages(), unit_of_work() as session:
-        token, value = tokens.create_token(session, name, scope, actor=ACTOR)
+        token, value = tokens.create_token(
+            session, name, scope, user=_owner(session, user), actor=ACTOR
+        )
         scope_name = token.scope.value
     typer.echo(value)
     server = get_settings().server.public_url or "<your server>/"
@@ -50,6 +62,7 @@ def list_command() -> None:
     with unit_of_work() as session:
         rows = [
             (
+                t.user.username,
                 t.name,
                 t.scope.value,
                 f"{t.prefix}…",
@@ -62,12 +75,14 @@ def list_command() -> None:
     if not rows:
         typer.echo("No tokens.")
         return
-    table(("NAME", "SCOPE", "STARTS WITH", "CREATED", "LAST USED", "REVOKED"), rows)
+    table(("USER", "NAME", "SCOPE", "STARTS WITH", "CREATED", "LAST USED", "REVOKED"), rows)
 
 
 @app.command()
-def revoke(name: TokenName) -> None:
+def revoke(name: TokenName, user: UserOption = None) -> None:
     """Stop a token from working, at once."""
     with errors_as_messages(), unit_of_work() as session:
-        revoked = tokens.revoke_token(session, name, datetime.now(UTC), actor=ACTOR)
+        revoked = tokens.revoke_token(
+            session, name, datetime.now(UTC), user=_owner(session, user), actor=ACTOR
+        )
     typer.echo(f"Revoked {name}." if revoked else f"{name} was already revoked.")

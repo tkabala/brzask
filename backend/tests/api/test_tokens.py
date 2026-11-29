@@ -13,6 +13,7 @@ from brzask.db.models import ApiToken, Change, SourceStatus, TokenScope
 from brzask.services import proposals
 from brzask.services.sources import change_status
 from brzask.services.tokens import create_token, revoke_token
+from brzask.services.users import first_admin
 from tests.factories import Factories
 
 
@@ -27,7 +28,9 @@ def client(app: FastAPI) -> TestClient:
 
 
 def bearer(session: Session, scope: TokenScope, name: str | None = None) -> dict[str, str]:
-    _, value = create_token(session, name or f"{scope.value} script", scope, actor="user")
+    _, value = create_token(
+        session, name or f"{scope.value} script", scope, user=first_admin(session), actor="user"
+    )
     session.commit()
     return {"Authorization": f"Bearer {value}"}
 
@@ -104,7 +107,7 @@ def test_write_token_changes_without_csrf_and_is_the_actor(
 
 def test_unknown_malformed_or_revoked_tokens(client: TestClient, session: Session) -> None:
     headers = bearer(session, TokenScope.WRITE, "old")
-    revoke_token(session, "old", datetime.now(UTC), actor="user")
+    revoke_token(session, "old", datetime.now(UTC), user=first_admin(session), actor="user")
     session.commit()
 
     for authorization in [

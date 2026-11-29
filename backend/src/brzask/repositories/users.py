@@ -12,6 +12,12 @@ class UserRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
+    def add(self, *, username: str, role: UserRole, password_hash: str | None) -> User:
+        user = User(username=username, role=role, password_hash=password_hash)
+        self.session.add(user)
+        self.session.flush()
+        return user
+
     def first_admin(self) -> User | None:
         """The enabled admin created first."""
         query = (

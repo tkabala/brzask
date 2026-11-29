@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from brzask.config.settings import AuthSettings
 from brzask.db.models import TokenScope
 from brzask.services.tokens import create_token
+from brzask.services.users import first_admin
 
 type Connect = Callable[[str | None], AbstractAsyncContextManager[Client]]
 
@@ -57,17 +58,23 @@ def connect(running_app: FastAPI) -> Connect:
 
 @pytest.fixture
 def read_token(session: Session) -> str:
-    return create_token(session, "reader", TokenScope.READ, actor="test")[1]
+    return create_token(
+        session, "reader", TokenScope.READ, user=first_admin(session), actor="test"
+    )[1]
 
 
 @pytest.fixture
 def write_token(session: Session) -> str:
-    return create_token(session, "claude", TokenScope.WRITE, actor="test")[1]
+    return create_token(
+        session, "claude", TokenScope.WRITE, user=first_admin(session), actor="test"
+    )[1]
 
 
 @pytest.fixture
 def propose_token(session: Session) -> str:
-    return create_token(session, "helper", TokenScope.PROPOSE, actor="test")[1]
+    return create_token(
+        session, "helper", TokenScope.PROPOSE, user=first_admin(session), actor="test"
+    )[1]
 
 
 def error_text(result: CallToolResult) -> str:

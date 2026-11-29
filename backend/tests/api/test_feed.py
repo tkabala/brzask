@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from brzask.config.settings import AuthSettings
 from brzask.db.models import ApiToken, Article, TokenScope
 from brzask.services.tokens import create_token, revoke_token
+from brzask.services.users import first_admin
 from tests.factories import Factories
 
 DAY = date(2026, 11, 4)
@@ -30,7 +31,7 @@ def client(client: TestClient) -> TestClient:
 
 
 def token(session: Session, scope: TokenScope = TokenScope.FEED, name: str = "reader") -> str:
-    _, value = create_token(session, name, scope, actor="user")
+    _, value = create_token(session, name, scope, user=first_admin(session), actor="user")
     session.commit()
     return value
 
@@ -121,7 +122,9 @@ def test_feed_needs_a_feed_token(client: TestClient, session: Session, kind: str
             value = token(session, TokenScope.WRITE, "agent")
         case _:
             value = token(session)
-            revoke_token(session, "reader", datetime.now(UTC), actor="user")
+            revoke_token(
+                session, "reader", datetime.now(UTC), user=first_admin(session), actor="user"
+            )
             session.commit()
 
     response = client.get("/feed", params={"token": value} if value else {})

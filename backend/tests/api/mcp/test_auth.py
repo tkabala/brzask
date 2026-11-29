@@ -10,6 +10,7 @@ from brzask.db.models import TokenScope
 from brzask.mcp.content import cap
 from brzask.mcp.server import AgentIdentity, identity_scope, require_change, require_write
 from brzask.services.tokens import create_token, revoke_token
+from brzask.services.users import first_admin
 from tests.api.mcp.conftest import Connect, data, error_text, http_client
 
 pytestmark = pytest.mark.anyio
@@ -45,9 +46,13 @@ async def test_a_request_without_a_valid_token_is_refused(
 
 
 async def test_feed_and_revoked_tokens_are_refused(running_app: FastAPI, session: Session) -> None:
-    feed = create_token(session, "reader-app", TokenScope.FEED, actor="test")[1]
-    revoked = create_token(session, "old", TokenScope.WRITE, actor="test")[1]
-    revoke_token(session, "old", datetime.now(UTC), actor="test")
+    feed = create_token(
+        session, "reader-app", TokenScope.FEED, user=first_admin(session), actor="test"
+    )[1]
+    revoked = create_token(
+        session, "old", TokenScope.WRITE, user=first_admin(session), actor="test"
+    )[1]
+    revoke_token(session, "old", datetime.now(UTC), user=first_admin(session), actor="test")
 
     for token in (feed, revoked):
         assert (await post(running_app, token)).status_code == 401  # type: ignore[attr-defined]

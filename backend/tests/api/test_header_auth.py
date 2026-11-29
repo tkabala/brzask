@@ -12,6 +12,7 @@ from brzask.config.settings import AuthSettings
 from brzask.db.models import TokenScope
 from brzask.services.auth import header_csrf_token, link_signature
 from brzask.services.tokens import create_token
+from brzask.services.users import first_admin
 from tests.api.conftest import SECRET
 from tests.factories import Factories
 
@@ -131,7 +132,9 @@ def test_feed_links_use_the_public_origin_behind_a_trusted_proxy(
     app: FastAPI, session: Session, make: Factories
 ) -> None:
     make.article(digest_date=date(2026, 11, 4))
-    _, value = create_token(session, "reader", TokenScope.FEED, actor="user")
+    _, value = create_token(
+        session, "reader", TokenScope.FEED, user=first_admin(session), actor="user"
+    )
     session.commit()
     headers = {"Host": "news.example", "X-Forwarded-Proto": "https"}
 

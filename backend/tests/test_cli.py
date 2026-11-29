@@ -29,11 +29,14 @@ from brzask.db.models import (
     SourceOrigin,
     SourceStatus,
     TokenScope,
+    User,
+    UserRole,
 )
 from brzask.repositories import ChangeRepository, RunRepository
 from brzask.services import auth, pipelines, proposals
 from brzask.services import replay as replay_service
 from brzask.services.archive import TABLES
+from brzask.services.auth import verify_password
 from brzask.services.notify import TEST_MESSAGE, Message
 from brzask.services.opml import NO_FEED
 from brzask.services.pause import paused_until
@@ -134,7 +137,7 @@ def test_help_lists_the_commands() -> None:
 
     top_level = (
         "migrate", "run", "status", "sources", "interests", "pause", "resume", "replay",
-        "extract-bench", "reembed", "tokens", "hash-password", "seed-demo", "setup",
+        "extract-bench", "reembed", "tokens", "users", "hash-password", "seed-demo", "setup",
         "export", "import", "notify", "config",
     )  # fmt: skip
     for command in top_level:
@@ -143,6 +146,7 @@ def test_help_lists_the_commands() -> None:
         "sources": ("list", "add", "mute", "enable", "import", "export", "stats"),
         "interests": ("list", "add", "edit"),
         "tokens": ("create", "list", "revoke"),
+        "users": ("create", "passwd", "rename", "role", "disable", "enable", "list"),
         "notify": ("test",),
         "config": ("history", "rollback"),
     }.items():
@@ -783,7 +787,61 @@ def test_reembed_moves_vectors_and_switches(
     assert models == ["new/embedding", "new/embedding"]
 
 
+# --- users ---------------------------------------------------------------------
+
+
+def test_users_create_prompts_for_the_password_and_lists_the_user(cli: Invoke) -> None:
+    created = runner.invoke(app, ["users", "create", "alice", "--admin"], input="pw\npw\n")
+    assert created.exit_code == 0, created.output
+    assert "Created alice (admin)." in created.stdout
+
+    listed = cli("users", "list")
+    lines = {line.split()[0]: line.split() for line in listed.stdout.splitlines()[1:]}
+    assert lines["owner"][1:3] == ["admin", "no"]
+    assert lines["alice"][1:3] == ["admin", "yes"]
+
+
+def test_users_create_without_admin_warns_about_members(cli: Invoke) -> None:
+    created = cli("users", "create", "bob", "--no-password")
+
+    assert created.exit_code == 0, created.output
+    assert "bob is a member" in created.stderr and "--admin" in created.stderr
+
+
+def test_users_passwd_rename_role_disable_enable(cli: Invoke, session: Session) -> None:
+    assert runner.invoke(app, ["users", "passwd", "owner"], input="pw\npw\n").exit_code == 0
+    assert cli("users", "rename", "owner", "tomek").stdout.strip() == "Renamed owner to tomek."
+    cli("users", "create", "alice", "--admin", "--no-password")
+    assert cli("users", "role", "alice", "member").exit_code == 0
+    assert cli("users", "disable", "alice").stdout.strip() == "Disabled alice."
+    assert cli("users", "enable", "alice").stdout.strip() == "Enabled alice."
+
+    session.expire_all()
+    tomek = session.scalars(select(User).where(User.username == "tomek")).one()
+    assert tomek.password_hash is not None and verify_password(tomek.password_hash, "pw")
+    alice = session.scalars(select(User).where(User.username == "alice")).one()
+    assert (alice.role, alice.disabled_at) == (UserRole.MEMBER, None)
+
+
+def test_users_disable_last_admin_prints_the_reason_and_exits_1(cli: Invoke) -> None:
+    refused = cli("users", "disable", "owner")
+
+    assert refused.exit_code == 1
+    assert "owner is the last enabled admin" in refused.stderr
+
+
 # --- tokens --------------------------------------------------------------------
+
+
+def test_tokens_create_defaults_to_the_first_admin(cli: Invoke) -> None:
+    cli("users", "create", "alice", "--no-password")
+    cli("tokens", "create", "agent")
+    cli("tokens", "create", "agent", "--user", "alice")
+
+    listed = cli("tokens", "list").stdout.splitlines()
+    assert listed[0].split()[:2] == ["USER", "NAME"]
+    assert [line.split()[:2] for line in listed[1:]] == [["alice", "agent"], ["owner", "agent"]]
+    assert cli("tokens", "revoke", "agent", "--user", "alice").stdout.strip() == "Revoked agent."
 
 
 def test_tokens_create_list_revoke(cli: Invoke) -> None:
