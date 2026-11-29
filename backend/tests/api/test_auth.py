@@ -16,7 +16,7 @@ from brzask.api.app import create_app
 from brzask.api.auth import CSRF_HEADER
 from brzask.api.metrics import prometheus_reader
 from brzask.config.settings import AuthSettings, ServerSettings
-from brzask.db.models import Change, LoginSession, SourceStatus, User
+from brzask.db.models import Change, LoginSession, SourceStatus, User, UserRole
 from brzask.services import auth, proposals, users
 from brzask.services.auth import FAILURES_PER_CLIENT, link_signature
 from brzask.services.sources import change_status
@@ -54,6 +54,7 @@ def test_api_needs_a_login(client: TestClient) -> None:
         "role": None,
         "csrf_token": None,
         "expires_at": None,
+        "detail": None,
     }
 
 
@@ -473,7 +474,8 @@ def test_startup_warns_when_nobody_can_log_in(
     client.__exit__(None, None, None)
 
     assert any(
-        entry["log_level"] == "warning" and "nobody can log in" in entry["event"] for entry in logs
+        entry["log_level"] == "warning" and "no admin can log in" in entry["event"]
+        for entry in logs
     )
 
 
@@ -556,3 +558,17 @@ def test_changes_are_recorded_as_the_user(client: TestClient, session: Session) 
     assert response.status_code == 201, response.text
     change = session.scalars(select(Change).where(Change.action == "interest.add")).one()
     assert change.actor == "user:owner"
+
+
+def test_startup_warns_when_no_admin_can_log_in(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    make.owner().password_hash = None
+    make.user("alice", role=UserRole.MEMBER, password_hash=auth.hash_password("hers"))
+    session.flush()
+
+    with capture_logs() as logs:
+        client = started(sessions, AuthSettings(mode="password", session_secret=SecretStr(SECRET)))
+    client.__exit__(None, None, None)
+
+    assert any("no admin can log in" in entry["event"] for entry in logs)

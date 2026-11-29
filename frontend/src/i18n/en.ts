@@ -32,6 +32,7 @@ export const en = {
   },
   proxy: {
     title: 'Sign in through your proxy',
+    refusedTitle: 'No access yet',
     body: 'This server takes the user from the reverse proxy in front of it. Open brzask through that proxy and sign in there.',
   },
   offline: {

@@ -96,7 +96,9 @@ zcat brzask-2026-11-06.jsonl.gz | jq -c 'select(.table == "interests") | .row'
 ```
 
 Login sessions are not in an archive: after a restore, everyone signs in
-again. Feed and API tokens keep working.
+again. Feed and API tokens keep working. Users are in it, with the argon2
+hashes of their passwords, so keep archives as private as the database
+itself.
 
 ## Restore from an archive
 
@@ -104,7 +106,10 @@ again. Feed and API tokens keep working.
 migration, in one transaction: either everything is restored or nothing is.
 It refuses a database that already has data, a damaged or incomplete file,
 and an archive from a newer brzask than the one running (an older one is
-fine). To replace an instance:
+fine). The archive's users replace whatever users the new database has (a new
+install has only `owner`), and their passwords are the old instance's:
+`AUTH_PASSWORD_HASH` of the new install is then ignored. An archive from
+before users gives its tokens to the first admin. To replace an instance:
 
 ```sh
 docker compose stop api worker

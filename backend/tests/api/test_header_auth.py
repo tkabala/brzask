@@ -162,7 +162,7 @@ def test_header_naming_nobody_is_403_with_the_fix(app: FastAPI) -> None:
     response = proxy.get("/api/v1/status", headers={"Remote-User": "carol"})
 
     assert response.status_code == 403
-    assert "brzask users rename" in response.json()["detail"]
+    assert "brzask users rename owner carol" in response.json()["detail"]
     assert "'carol'" in response.json()["detail"]
 
 
@@ -185,3 +185,23 @@ def test_a_disabled_header_user_is_refused(app: FastAPI, session: Session, make:
     session.flush()
 
     assert from_(app, PROXY).get("/api/v1/status", headers=USER).status_code == 403
+
+
+def test_session_state_says_how_to_add_an_unknown_proxy_user(app: FastAPI) -> None:
+    state = from_(app, PROXY).get("/api/v1/auth/session", headers={"Remote-User": "carol"}).json()
+
+    assert state["authenticated"] is False
+    assert "brzask users rename owner carol" in state["detail"]
+    assert "brzask users create carol" in state["detail"]
+
+
+def test_a_disabled_proxy_user_is_told_so(app: FastAPI, session: Session) -> None:
+    session.execute(
+        update(User).where(User.username == "alice").values(disabled_at=datetime.now(UTC))
+    )
+    session.flush()
+
+    response = from_(app, PROXY).get("/api/v1/status", headers=USER)
+
+    assert "alice is disabled" in response.json()["detail"]
+    assert "brzask users enable alice" in response.json()["detail"]

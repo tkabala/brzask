@@ -18,6 +18,9 @@ $ docker compose exec api brzask tokens create claude --scope read
 brz_...
 ```
 
+A token acts as the user it belongs to: the first admin unless
+`--user <name>` names another.
+
 Then add the server to the agent. With Claude Code:
 
 ```console

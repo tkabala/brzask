@@ -102,6 +102,17 @@ describe('logging in', () => {
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
   })
+
+  it('says why a user the proxy names may not log in', async () => {
+    const detail = "No brzask user 'carol'; an admin can fix it with `brzask users create carol`."
+    fakeApi({
+      'GET /api/v1/auth/session': () => json({ ...loggedOut, mode: 'header', detail }),
+    })
+    renderApp()
+
+    expect(await screen.findByRole('heading', { name: 'No access yet' })).toBeInTheDocument()
+    expect(screen.getByText(detail)).toBeInTheDocument()
+  })
 })
 
 describe('logged in', () => {

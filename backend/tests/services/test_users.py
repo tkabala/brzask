@@ -43,7 +43,7 @@ def test_usernames_are_unique_ignoring_case_and_spaces(session: Session, make: F
     assert create(session, " Alice ").username == "Alice"
 
 
-@pytest.mark.parametrize("name", ["al ice", "", "  ", "x" * 101, "ala\x00"])
+@pytest.mark.parametrize("name", ["al ice", "", "  ", "x" * 101, "ala\x00", "tab\tname"])
 def test_a_bad_username_is_refused(session: Session, name: str) -> None:
     with pytest.raises(ServiceError, match="user name"):
         create(session, name)
@@ -127,11 +127,11 @@ def test_seed_password_sets_it_once(session: Session, make: Factories) -> None:
     assert owner.password_hash == "$argon2id$first"
 
 
-def test_seed_password_does_nothing_once_anyone_has_a_password(
+def test_seed_password_does_nothing_once_an_admin_has_a_password(
     session: Session, make: Factories
 ) -> None:
     owner = make.owner()
-    make.user("alice", password_hash="$argon2id$hers", role=UserRole.MEMBER)
+    make.user("alice", password_hash="$argon2id$hers")
 
     assert users.seed_password(session, "$argon2id$first") is None
     assert owner.password_hash is None
@@ -157,3 +157,19 @@ def test_set_password_and_list(session: Session, make: Factories) -> None:
 
     assert alice.password_hash == "$argon2id$new"
     assert [u.username for u in users.list_users(session)] == ["owner", "alice"]
+
+
+@pytest.mark.parametrize("name", ["jan+news@example.com", "Zażółć", "o'brien"])
+def test_names_a_proxy_may_send_are_accepted(session: Session, name: str) -> None:
+    assert create(session, name).username == name
+
+
+def test_seed_password_goes_to_the_admin_when_only_a_member_has_one(
+    session: Session, make: Factories
+) -> None:
+    owner = make.owner()
+    owner.password_hash = None
+    make.user("alice", role=UserRole.MEMBER, password_hash="$argon2id$hers")
+
+    assert users.seed_password(session, "$argon2id$first") == owner
+    assert owner.password_hash == "$argon2id$first"

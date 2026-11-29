@@ -198,18 +198,11 @@ def require_user(
     # locked (its last use may have been written) for that long.
     with sessions.begin() as session:
         identity = identify(request, session, config, token)
+        refused = proxy_refusal(request, session, config) if identity is None else None
     if identity is None:
+        if refused is not None:
+            raise ProblemError(HTTPStatus.FORBIDDEN, refused)
         if config.mode == "header":
-            name = proxy_user(request, config)
-            # A wrong brzask token is refused as such, whoever the proxy names.
-            sent_token = _brzask_token(request.headers.get("authorization", ""))
-            if name is not None and sent_token is None:
-                raise ProblemError(
-                    HTTPStatus.FORBIDDEN,
-                    f"No brzask user {name!r}; an admin can add it with "
-                    f"`brzask users create {name}` or rename an existing one with "
-                    "`brzask users rename`.",
-                )
             raise ProblemError(
                 HTTPStatus.UNAUTHORIZED,
                 f"No {config.settings.header} from a trusted proxy; sign in through it.",
@@ -226,6 +219,17 @@ def require_user(
             HTTPStatus.FORBIDDEN, f"Missing or wrong {CSRF_HEADER}; reload and try again."
         )
     request.state.identity = identity
+
+
+def proxy_refusal(request: Request, session: DbSession, config: Auth) -> str | None:
+    """Why a trusted proxy's user gets no access, or None when that is not the reason.
+
+    A wrong brzask token is refused as such, whoever the proxy names.
+    """
+    name = proxy_user(request, config)
+    if name is None or _brzask_token(request.headers.get("authorization", "")) is not None:
+        return None
+    return users.refusal(session, name)
 
 
 def require_admin(request: Request) -> None:
@@ -259,6 +263,9 @@ class SessionOut(BaseModel):
     authenticated: bool = Field(description="Whether this request may use the API.")
     user: str | None = Field(None, description="Who is logged in.")
     role: Literal["admin", "member"] | None = Field(None, description="What they may do.")
+    detail: str | None = Field(
+        None, description="Why a user the proxy names may not log in, and how to fix it."
+    )
     csrf_token: str | None = Field(
         description=f"Send in {CSRF_HEADER} with requests that change something."
     )
@@ -395,7 +402,12 @@ def get_session_state(request: Request, session: DbSession, config: AuthConfig) 
     # Read directly, not as a security dependency: this route needs no login.
     identity = identify(request, session, config, request.cookies.get(SESSION_COOKIE))
     if identity is None:
-        return SessionOut(mode=config.mode, authenticated=False, csrf_token=None)
+        return SessionOut(
+            mode=config.mode,
+            authenticated=False,
+            csrf_token=None,
+            detail=proxy_refusal(request, session, config),
+        )
     return SessionOut(
         mode=config.mode,
         authenticated=True,

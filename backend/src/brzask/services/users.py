@@ -20,7 +20,9 @@ from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 # The first admin, created by the migration that added users.
 OWNER = "owner"
 MAX_USERNAME = 100
-USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._@-]+$")
+# Whatever a proxy may send (e-mail addresses, letters of any language), but
+# no spaces or control characters.
+USERNAME_PATTERN = re.compile(r"^[^\s\x00-\x1f\x7f]+$")
 
 # Checked against when there is no hash to check, so an unknown name costs as
 # much time as a wrong password and the answer does not tell them apart.
@@ -31,9 +33,7 @@ def normalize(username: str) -> str:
     """The name without surrounding spaces; `ServiceError` when it cannot be one."""
     name = username.strip()
     if not 0 < len(name) <= MAX_USERNAME or not USERNAME_PATTERN.fullmatch(name):
-        raise ServiceError(
-            f"a user name needs 1 to {MAX_USERNAME} letters, digits or . _ @ -, without spaces"
-        )
+        raise ServiceError(f"a user name needs 1 to {MAX_USERNAME} characters, without spaces")
     return name
 
 
@@ -145,12 +145,31 @@ def authenticate(session: Session, username: str, password: str) -> User | None:
 
 
 def seed_password(session: Session, password_hash: str) -> User | None:
-    """Give the first admin this password while nobody has one; the user, or None."""
-    if any(user.password_hash is not None for user in list_users(session)):
+    """Give the first admin this password while no admin can log in; the user, or None."""
+    if any(can_log_in(user) and user.role is UserRole.ADMIN for user in list_users(session)):
         return None
     admin = first_admin(session)
     admin.password_hash = password_hash
     return admin
+
+
+def can_log_in(user: User) -> bool:
+    """Whether the user has a password and is enabled."""
+    return user.password_hash is not None and user.disabled_at is None
+
+
+def refusal(session: Session, name: str) -> str:
+    """Why a proxy's user name gets no access, with the command that gives it."""
+    user = UserRepository(session).get_by_name(name)
+    if user is not None:
+        return (
+            f"{user.username} is disabled; an admin can let them in with "
+            f"`brzask users enable {user.username}`."
+        )
+    admin = UserRepository(session).first_admin()
+    fixes = [f"`brzask users rename {admin.username} {name}`"] if admin else []
+    fixes.append(f"`brzask users create {name}`")
+    return f"No brzask user {name!r}; an admin can fix it with {' or '.join(fixes)}."
 
 
 def _keep_an_admin(session: Session, user: User) -> None:

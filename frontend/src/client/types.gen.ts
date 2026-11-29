@@ -1315,6 +1315,12 @@ export type SessionOut = {
      */
     role?: 'admin' | 'member' | null;
     /**
+     * Detail
+     *
+     * Why a user the proxy names may not log in, and how to fix it.
+     */
+    detail?: string | null;
+    /**
      * Csrf Token
      *
      * Send in X-CSRF-Token with requests that change something.

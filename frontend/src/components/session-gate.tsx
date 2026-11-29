@@ -50,10 +50,14 @@ export function SessionGate({ children }: { children: (session: SessionOut) => R
   setCsrfToken(state.csrf_token ?? null)
   if (state.authenticated) return children(state)
   if (state.mode === 'header') {
+    // The proxy signed someone in whom brzask does not let in: say why, as the
+    // server words it, since signing in again would not help.
     return (
       <section className="mx-auto mt-16 max-w-md">
-        <h1 className="text-xl font-semibold">{t('proxy.title')}</h1>
-        <p className="mt-2 text-muted-foreground">{t('proxy.body')}</p>
+        <h1 className="text-xl font-semibold">
+          {state.detail ? t('proxy.refusedTitle') : t('proxy.title')}
+        </h1>
+        <p className="mt-2 text-muted-foreground">{state.detail ?? t('proxy.body')}</p>
       </section>
     )
   }

@@ -499,6 +499,7 @@ export const zSessionOut = z.object({
     authenticated: z.boolean(),
     user: z.string().nullish(),
     role: z.enum(['admin', 'member']).nullish(),
+    detail: z.string().nullish(),
     csrf_token: z.string().nullable(),
     expires_at: z.iso.datetime().nullish()
 });

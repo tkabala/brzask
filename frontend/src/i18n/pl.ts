@@ -34,6 +34,7 @@ export const pl: Resources = {
   },
   proxy: {
     title: 'Zaloguj się przez proxy',
+    refusedTitle: 'Brak dostępu',
     body: 'Ten serwer bierze użytkownika z reverse proxy przed nim. Otwórz brzask przez to proxy i zaloguj się tam.',
   },
   offline: {

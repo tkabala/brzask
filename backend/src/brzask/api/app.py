@@ -54,7 +54,7 @@ from brzask.api.auth import Auth, require_admin, require_user
 from brzask.api.clients import ApiClients
 from brzask.config import get_settings
 from brzask.config.settings import AuthSettings, ServerSettings
-from brzask.db.models import RunKind
+from brzask.db.models import RunKind, UserRole
 from brzask.log import get_logger
 from brzask.mcp.runs import BackgroundRuns
 from brzask.mcp.server import McpDeps, McpEndpoint, build_mcp
@@ -74,7 +74,7 @@ DOCS_URL = f"{API_PREFIX}/docs"
 
 
 def seed_users(sessions: sessionmaker[Session], auth: Auth) -> None:
-    """In password mode, give the first admin AUTH_PASSWORD_HASH while nobody has a password."""
+    """In password mode, give the first admin AUTH_PASSWORD_HASH while no admin can log in."""
     if auth.mode != "password":
         return
     with sessions.begin() as session:
@@ -85,9 +85,10 @@ def seed_users(sessions: sessionmaker[Session], auth: Auth) -> None:
                     "password of the first admin set from AUTH_PASSWORD_HASH", user=seeded.username
                 )
         if not any(
-            user.password_hash and user.disabled_at is None for user in users.list_users(session)
+            users.can_log_in(user) and user.role is UserRole.ADMIN
+            for user in users.list_users(session)
         ):
-            log.warning("nobody can log in: set a password with `brzask users passwd <name>`")
+            log.warning("no admin can log in: set a password with `brzask users passwd <name>`")
 
 
 def create_app(

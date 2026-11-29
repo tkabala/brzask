@@ -6100,6 +6100,18 @@
             "title": "Role",
             "description": "What they may do."
           },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "Why a user the proxy names may not log in, and how to fix it."
+          },
           "csrf_token": {
             "anyOf": [
               {
