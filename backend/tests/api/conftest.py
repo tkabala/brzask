@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from opentelemetry.sdk.metrics import MeterProvider
 from pydantic import SecretStr
+from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
 
 from brzask.api.app import create_app
@@ -15,7 +16,9 @@ from brzask.clients.embeddings import EmbeddingKind
 from brzask.clients.feed_finder import FoundFeed
 from brzask.clients.retry import APIError
 from brzask.config.settings import AuthSettings, ServerSettings
+from brzask.db.models import User
 from brzask.services.auth import hash_password
+from brzask.services.users import OWNER
 from tests.factories import unit_vector
 
 
@@ -74,6 +77,19 @@ def password_hash() -> str:
     return hash_password(PASSWORD)
 
 
+@pytest.fixture(autouse=True)
+def owner_password(sessions: sessionmaker[Session], password_hash: str) -> None:
+    """The first admin has the test password, as an earlier start would have set it.
+
+    In a transaction of its own: some tests give the app a database of their own,
+    where an open change would lock the row.
+    """
+    with sessions.begin() as session:
+        session.execute(
+            update(User).where(User.username == OWNER).values(password_hash=password_hash)
+        )
+
+
 @pytest.fixture
 def password_auth(password_hash: str) -> AuthSettings:
     return AuthSettings(
@@ -124,7 +140,7 @@ def app(
         return embedders[model]
 
     reader, registry = prometheus_reader()
-    return create_app(
+    app = create_app(
         sessions,
         metrics_registry=registry,
         meter_provider=MeterProvider(metric_readers=[reader]),
@@ -132,6 +148,7 @@ def app(
         auth_settings=auth_settings,
         server=ServerSettings.model_validate({"BASE_URL": base_url_setting}),
     )
+    return app
 
 
 @pytest.fixture

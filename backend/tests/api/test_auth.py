@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from opentelemetry.metrics import NoOpMeterProvider
+from pydantic import SecretStr
 from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
 from structlog.testing import capture_logs
@@ -15,8 +16,8 @@ from brzask.api.app import create_app
 from brzask.api.auth import CSRF_HEADER
 from brzask.api.metrics import prometheus_reader
 from brzask.config.settings import AuthSettings, ServerSettings
-from brzask.db.models import LoginSession, SourceStatus
-from brzask.services import auth, proposals
+from brzask.db.models import LoginSession, SourceStatus, User
+from brzask.services import auth, proposals, users
 from brzask.services.auth import FAILURES_PER_CLIENT, link_signature
 from brzask.services.sources import change_status
 from tests.api.conftest import PASSWORD, SECRET
@@ -102,11 +103,12 @@ def test_lockout_after_repeated_failures(client: TestClient) -> None:
 def test_parallel_wrong_passwords_are_counted_one_by_one(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def slow_wrong(password_hash: str, password: str) -> bool:
+    def slow_wrong(session: Session, username: str, password: str) -> None:
         time.sleep(0.05)  # long enough for every request to reach the check at once
-        return False
 
-    monkeypatch.setattr(auth, "verify_password", slow_wrong)
+    # Without the database: the parallel requests share the test's one connection.
+    monkeypatch.setattr(users, "authenticate", slow_wrong)
+    monkeypatch.setattr(users, "first_admin", lambda session: User(username="owner"))
 
     def attempt(_: int) -> int:
         return client.post("/api/v1/auth/login", json={"password": "guess"}).status_code
@@ -377,3 +379,62 @@ def test_login_drops_a_cookie_left_at_the_root(client: TestClient) -> None:
     cleared = [c.lower() for c in response.headers.get_list("set-cookie")]
     assert any(("path=/;" in c or c.endswith("path=/")) and "max-age=0" in c for c in cleared)
     assert any("path=/brzask/" in c and "max-age=2592000" in c for c in cleared)
+
+
+def started(sessions: sessionmaker[Session], settings: AuthSettings) -> TestClient:
+    """A client whose app has gone through its startup."""
+    _, registry = prometheus_reader()
+    app = create_app(
+        sessions,
+        metrics_registry=registry,
+        meter_provider=NoOpMeterProvider(),
+        auth_settings=settings,
+    )
+    client = TestClient(app, base_url="https://testserver")
+    client.__enter__()
+    return client
+
+
+def test_first_start_copies_the_hash_to_owner(
+    sessions: sessionmaker[Session], session: Session, make: Factories, password_auth: AuthSettings
+) -> None:
+    owner = make.owner()
+    owner.password_hash = None
+    session.flush()
+
+    with capture_logs() as logs:
+        client = started(sessions, password_auth)
+
+    session.refresh(owner)
+    assert owner.password_hash == password_auth.password_hash.get_secret_value()  # type: ignore[union-attr]
+    assert any("AUTH_PASSWORD_HASH" in entry["event"] for entry in logs)
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    client.__exit__(None, None, None)
+
+
+def test_a_later_hash_setting_is_ignored(
+    sessions: sessionmaker[Session], session: Session, make: Factories, password_auth: AuthSettings
+) -> None:
+    make.owner().password_hash = auth.hash_password("the stored one")
+    session.flush()
+
+    client = started(sessions, password_auth)
+
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 401
+    assert client.post("/api/v1/auth/login", json={"password": "the stored one"}).status_code == 200
+    client.__exit__(None, None, None)
+
+
+def test_startup_warns_when_nobody_can_log_in(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    make.owner().password_hash = None
+    session.flush()
+
+    with capture_logs() as logs:
+        client = started(sessions, AuthSettings(mode="password", session_secret=SecretStr(SECRET)))
+    client.__exit__(None, None, None)
+
+    assert any(
+        entry["log_level"] == "warning" and "nobody can log in" in entry["event"] for entry in logs
+    )

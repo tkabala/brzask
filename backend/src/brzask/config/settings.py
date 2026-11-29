@@ -409,7 +409,9 @@ class AuthSettings(SettingsGroup):
         description="password, header (trust a reverse proxy) or none (no login, local use only).",
     )
     password_hash: OptionalSecret = Field(
-        None, description="Argon2 hash of the login password (mode=password)."
+        None,
+        description="Argon2 hash of the first admin's password (mode=password); read at "
+        "start only while no user has a password, so later changes are ignored.",
     )
     session_secret: OptionalSecret = Field(
         None,
@@ -433,11 +435,12 @@ class AuthSettings(SettingsGroup):
 
     @model_validator(mode="after")
     def _check_mode(self) -> Self:
-        if self.mode == "password":
-            if self.password_hash is None:
-                raise ValueError("AUTH_MODE=password requires AUTH_PASSWORD_HASH")
-            if not self.password_hash.get_secret_value().startswith("$argon2"):
-                raise ValueError("AUTH_PASSWORD_HASH must be an argon2 hash ($argon2id$...)")
+        if (
+            self.mode == "password"
+            and self.password_hash is not None
+            and not self.password_hash.get_secret_value().startswith("$argon2")
+        ):
+            raise ValueError("AUTH_PASSWORD_HASH must be an argon2 hash ($argon2id$...)")
         if self.mode != "none" and (
             self.session_secret is None or len(self.session_secret.get_secret_value()) < 32
         ):

@@ -244,10 +244,17 @@ def test_password_auth(monkeypatch: pytest.MonkeyPatch) -> None:
     assert AuthSettings().mode == "password"
 
 
+def test_password_mode_no_longer_requires_a_hash(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AUTH_SESSION_SECRET", SESSION_SECRET)
+
+    settings = AuthSettings()
+
+    assert (settings.mode, settings.password_hash) == ("password", None)
+
+
 @pytest.mark.parametrize(
     ("env", "message"),
     [
-        ({"AUTH_SESSION_SECRET": SESSION_SECRET}, "requires AUTH_PASSWORD_HASH"),
         (
             {"AUTH_PASSWORD_HASH": "plain-text", "AUTH_SESSION_SECRET": SESSION_SECRET},
             "must be an argon2 hash",

@@ -89,7 +89,7 @@ Short typed questions (yes/no, one of a set, a level) about articles.
 | Variable | Default | Description |
 |---|---|---|
 | `AUTH_MODE` | `password` | password, header (trust a reverse proxy) or none (no login, local use only). |
-| `AUTH_PASSWORD_HASH` | secret | Argon2 hash of the login password (mode=password). |
+| `AUTH_PASSWORD_HASH` | secret | Argon2 hash of the first admin's password (mode=password); read at start only while no user has a password, so later changes are ignored. |
 | `AUTH_SESSION_SECRET` | secret | Random string of at least 32 characters that signs CSRF tokens and article links. |
 | `AUTH_COOKIE_SECURE` | `auto` | Mark the session cookie Secure (sent over HTTPS only): auto when the request came over HTTPS, directly or as X-Forwarded-Proto from TRUSTED_PROXIES; true always; false never. |
 | `AUTH_HEADER` | `Remote-User` | Header with the user name (mode=header). |

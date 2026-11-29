@@ -30,7 +30,7 @@ from brzask.api.deps import ACTOR, NO_NUL, DbSession, Sessions
 from brzask.api.problems import ProblemError
 from brzask.config.settings import AuthSettings
 from brzask.db.models import TokenScope
-from brzask.services import auth, tokens
+from brzask.services import auth, tokens, users
 
 SESSION_COOKIE = "brzask_session"
 CSRF_HEADER = "X-CSRF-Token"
@@ -75,11 +75,6 @@ class Auth:
         if self.secret is None:
             raise RuntimeError(f"AUTH_MODE={self.mode} without AUTH_SESSION_SECRET")
         return self.secret
-
-    def password_hash(self) -> str:
-        if self.settings.password_hash is None:
-            raise RuntimeError("AUTH_MODE=password without AUTH_PASSWORD_HASH")
-        return self.settings.password_hash.get_secret_value()
 
     def open_url(self, article_id: int, t: int | None = None) -> str:
         """The path that opens an article, prefix included, at second `t` of a video
@@ -318,7 +313,9 @@ def login(
                 "Too many wrong passwords; try again later.",
                 headers={"Retry-After": str(wait)},
             )
-        if not auth.verify_password(config.password_hash(), credentials.password):
+        # The first admin's password, until the login asks whose it is.
+        admin = users.first_admin(session)
+        if users.authenticate(session, admin.username, credentials.password) is None:
             config.throttle.failed(client)
             raise ProblemError(HTTPStatus.UNAUTHORIZED, "Wrong password.")
         config.throttle.succeeded(client)

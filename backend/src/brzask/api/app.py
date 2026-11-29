@@ -59,6 +59,7 @@ from brzask.log import get_logger
 from brzask.mcp.runs import BackgroundRuns
 from brzask.mcp.server import McpDeps, McpEndpoint, build_mcp
 from brzask.repositories import ConversationRepository, DeepDiveRepository
+from brzask.services import users
 from brzask.services.conversation.search import SearchWorker
 from brzask.services.deep_dive.runner import DeepDiveRunner
 from brzask.services.open_rate import register_open_rate
@@ -70,6 +71,23 @@ log = get_logger(__name__)
 API_PREFIX = "/api/v1"
 OPENAPI_URL = f"{API_PREFIX}/openapi.json"
 DOCS_URL = f"{API_PREFIX}/docs"
+
+
+def seed_users(sessions: sessionmaker[Session], auth: Auth) -> None:
+    """In password mode, give the first admin AUTH_PASSWORD_HASH while nobody has a password."""
+    if auth.mode != "password":
+        return
+    with sessions.begin() as session:
+        if auth.settings.password_hash is not None:
+            seeded = users.seed_password(session, auth.settings.password_hash.get_secret_value())
+            if seeded is not None:
+                log.info(
+                    "password of the first admin set from AUTH_PASSWORD_HASH", user=seeded.username
+                )
+        if not any(
+            user.password_hash and user.disabled_at is None for user in users.list_users(session)
+        ):
+            log.warning("nobody can log in: set a password with `brzask users passwd <name>`")
 
 
 def create_app(
@@ -107,6 +125,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        await anyio.to_thread.run_sync(seed_users, sessions, app.state.auth)
         await anyio.to_thread.run_sync(sweep_abandoned, sessions, datetime.now(UTC))
         await anyio.to_thread.run_sync(_fail_interrupted_dives, sessions)
         await anyio.to_thread.run_sync(_settle_interrupted_answers, sessions)
