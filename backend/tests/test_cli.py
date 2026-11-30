@@ -146,6 +146,7 @@ def test_help_lists_the_commands() -> None:
         "sources": ("list", "add", "mute", "enable", "import", "export", "stats"),
         "interests": ("list", "add", "edit"),
         "tokens": ("create", "list", "revoke"),
+        "profiles": ("list", "create", "rename", "delete"),
         "users": ("create", "passwd", "rename", "role", "disable", "enable", "list"),
         "notify": ("test",),
         "config": ("history", "rollback"),
@@ -801,11 +802,12 @@ def test_users_create_prompts_for_the_password_and_lists_the_user(cli: Invoke) -
     assert lines["alice"][1:3] == ["admin", "yes"]
 
 
-def test_users_create_without_admin_warns_about_members(cli: Invoke) -> None:
+def test_users_create_a_member(cli: Invoke) -> None:
     created = cli("users", "create", "bob", "--no-password")
 
     assert created.exit_code == 0, created.output
-    assert "bob is a member" in created.stderr and "--admin" in created.stderr
+    assert created.stdout.strip() == "Created bob (member)."
+    assert created.stderr == ""
 
 
 def test_users_passwd_rename_role_disable_enable(cli: Invoke, session: Session) -> None:
@@ -830,7 +832,46 @@ def test_users_disable_last_admin_prints_the_reason_and_exits_1(cli: Invoke) -> 
     assert "owner is the last enabled admin" in refused.stderr
 
 
+# --- profiles ------------------------------------------------------------------
+
+
+def test_profiles_create_list_rename_delete(cli: Invoke) -> None:
+    cli("users", "create", "alice", "--no-password")
+    created = cli("profiles", "create", "fun", "--name", "Just for fun")
+    assert created.exit_code == 0, created.output
+    assert cli("profiles", "create", "work", "--user", "alice").exit_code == 0
+
+    listed = cli("profiles", "list").stdout.splitlines()
+    assert listed[0].split()[:2] == ["SLUG", "NAME"]
+    assert [line.split()[0] for line in listed[1:]] == ["main", "fun"]
+    assert "work" in cli("profiles", "list", "--user", "alice").stdout
+
+    renamed = cli("profiles", "rename", "fun", "--slug", "play", "--name", "Play")
+    assert renamed.stdout.strip() == "Renamed fun to play (Play)."
+    assert cli("profiles", "delete", "play").stdout.strip() == "Deleted play."
+    assert cli("profiles", "delete", "work", "--user", "alice").exit_code == 0
+    last = cli("profiles", "delete", "main", "--user", "alice")
+    assert last.exit_code == 1
+    assert "last profile" in last.stderr
+
+
 # --- tokens --------------------------------------------------------------------
+
+
+def test_tokens_list_shows_the_profile(cli: Invoke) -> None:
+    cli("profiles", "create", "fun")
+    cli("tokens", "create", "agent")
+    cli("tokens", "create", "player", "--profile", "fun")
+
+    listed = cli("tokens", "list").stdout.splitlines()
+    assert listed[0].split()[:3] == ["USER", "PROFILE", "NAME"]
+    assert sorted(line.split()[:3] for line in listed[1:]) == [
+        ["owner", "fun", "player"],
+        ["owner", "main", "agent"],
+    ]
+    missing = cli("tokens", "create", "other", "--profile", "nope")
+    assert missing.exit_code == 1
+    assert "no profile 'nope'" in missing.stderr
 
 
 def test_tokens_create_defaults_to_the_first_admin(cli: Invoke) -> None:
@@ -839,8 +880,8 @@ def test_tokens_create_defaults_to_the_first_admin(cli: Invoke) -> None:
     cli("tokens", "create", "agent", "--user", "alice")
 
     listed = cli("tokens", "list").stdout.splitlines()
-    assert listed[0].split()[:2] == ["USER", "NAME"]
-    assert [line.split()[:2] for line in listed[1:]] == [["alice", "agent"], ["owner", "agent"]]
+    assert listed[0].split()[:3] == ["USER", "PROFILE", "NAME"]
+    assert [line.split()[:3:2] for line in listed[1:]] == [["alice", "agent"], ["owner", "agent"]]
     assert cli("tokens", "revoke", "agent", "--user", "alice").stdout.strip() == "Revoked agent."
 
 

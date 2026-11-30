@@ -2,9 +2,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Profile, TokenScope, UserRole
-from brzask.services import tokens, users
-from brzask.services.errors import ServiceError
+from brzask.db.models import ApiToken, Interest, Profile, ProfileArticle, TokenScope, UserRole
+from brzask.services import profiles, tokens, users
+from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 from brzask.services.profiles import default_profile
 from tests.factories import Factories
 
@@ -48,3 +48,63 @@ def test_the_default_profile_is_the_first_admins_first(session: Session, make: F
     make.profile(owner, "fun", position=1)
 
     assert default_profile(session).id == make.default_profile().id
+
+
+def test_slugs_are_unique_per_user_and_lower_case(session: Session, make: Factories) -> None:
+    owner = make.owner()
+    alice = make.user("alice", role=UserRole.MEMBER)
+
+    fun = profiles.create_profile(session, owner, " Fun ", "Fun", actor="cli")
+    theirs = profiles.create_profile(session, alice, "fun", "Fun", actor="cli")
+
+    assert (fun.slug, theirs.slug) == ("fun", "fun")
+    with pytest.raises(ConflictError, match="fun"):
+        profiles.create_profile(session, owner, "FUN", "Again", actor="cli")
+    assert [p.slug for p in profiles.list_profiles(session, owner)] == ["main", "fun"]
+
+
+@pytest.mark.parametrize("slug", ["Main!", "", "-x", "a" * 33, "a b"])
+def test_a_bad_slug_is_refused(session: Session, make: Factories, slug: str) -> None:
+    with pytest.raises(ServiceError, match="slug"):
+        profiles.create_profile(session, make.owner(), slug, "Name", actor="cli")
+
+
+def test_a_profile_is_found_and_renamed(session: Session, make: Factories) -> None:
+    owner = make.owner()
+    profiles.create_profile(session, owner, "fun", "Fun", actor="cli")
+
+    renamed = profiles.rename_profile(
+        session, owner, "fun", new_slug="play", name="Play time", actor="cli"
+    )
+
+    assert (renamed.slug, renamed.name) == ("play", "Play time")
+    assert profiles.get_profile(session, owner, "play") is renamed
+    with pytest.raises(NotFoundError):
+        profiles.get_profile(session, owner, "fun")
+    with pytest.raises(ConflictError):
+        profiles.rename_profile(session, owner, "play", new_slug="main", name=None, actor="cli")
+
+
+def test_the_last_profile_cannot_be_deleted(session: Session, make: Factories) -> None:
+    alice = make.user("alice", role=UserRole.MEMBER)
+
+    with pytest.raises(ServiceError, match="last profile"):
+        profiles.delete_profile(session, alice, "main", actor="cli")
+
+
+def test_deleting_a_profile_removes_its_reader_state_and_tokens(
+    session: Session, make: Factories
+) -> None:
+    owner = make.owner()
+    fun = profiles.create_profile(session, owner, "fun", "Fun", actor="cli")
+    article = make.article(profile=fun, opened_at=None)
+    make.reader_row(article)  # also in `main`
+    make.interest("Games", profile=fun)
+    tokens.create_token(session, "ci", TokenScope.READ, user=owner, profile=fun, actor="cli")
+
+    profiles.delete_profile(session, owner, "fun", actor="cli")
+
+    session.expire_all()
+    assert session.scalars(select(ProfileArticle.profile_id)).all() == [make.default_profile().id]
+    assert session.scalars(select(Interest).where(Interest.topic == "Games")).all() == []
+    assert session.scalars(select(ApiToken)).all() == []

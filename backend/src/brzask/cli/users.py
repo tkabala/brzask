@@ -39,12 +39,6 @@ def create(
         user = users.create_user(session, name, role=role, password_hash=password_hash, actor=ACTOR)
         created = user.username
     typer.echo(f"Created {created} ({role.value}).")
-    if role is UserRole.MEMBER:
-        typer.echo(
-            f"{created} is a member: members cannot use the API yet; "
-            "add --admin to give full access.",
-            err=True,
-        )
 
 
 @app.command()

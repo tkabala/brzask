@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from brzask.cli.common import ACTOR, errors_as_messages, local, table, unit_of_work
 from brzask.config import get_settings
 from brzask.db.models import TokenScope, User
-from brzask.services import tokens, users
+from brzask.services import profiles, tokens, users
 
 app = typer.Typer(no_args_is_help=True, help="Create, list and revoke API tokens.")
 
@@ -39,11 +39,21 @@ def create(
         ),
     ] = TokenScope.READ,
     user: UserOption = None,
+    profile: Annotated[
+        str | None,
+        typer.Option("--profile", "-p", help="The profile it reads and changes; the user's first."),
+    ] = None,
 ) -> None:
     """Create a token; it is shown once, here."""
     with errors_as_messages(), unit_of_work() as session:
+        owner = _owner(session, user)
         token, value = tokens.create_token(
-            session, name, scope, user=_owner(session, user), actor=ACTOR
+            session,
+            name,
+            scope,
+            user=owner,
+            profile=None if profile is None else profiles.get_profile(session, owner, profile),
+            actor=ACTOR,
         )
         scope_name = token.scope.value
     typer.echo(value)
@@ -63,6 +73,7 @@ def list_command() -> None:
         rows = [
             (
                 t.user.username,
+                t.profile.slug,
                 t.name,
                 t.scope.value,
                 f"{t.prefix}…",
@@ -75,7 +86,9 @@ def list_command() -> None:
     if not rows:
         typer.echo("No tokens.")
         return
-    table(("USER", "NAME", "SCOPE", "STARTS WITH", "CREATED", "LAST USED", "REVOKED"), rows)
+    table(
+        ("USER", "PROFILE", "NAME", "SCOPE", "STARTS WITH", "CREATED", "LAST USED", "REVOKED"), rows
+    )
 
 
 @app.command()
