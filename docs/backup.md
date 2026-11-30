@@ -109,7 +109,10 @@ and an archive from a newer brzask than the one running (an older one is
 fine). The archive's users replace whatever users the new database has (a new
 install has only `owner`), and their passwords are the old instance's:
 `AUTH_PASSWORD_HASH` of the new install is then ignored. An archive from
-before users gives its tokens to the first admin. To replace an instance:
+before users gives its tokens to the first admin. An archive from before
+profiles puts everything a reader did (digests, opens, interests, deep dives,
+conversations, tokens) in the first admin's profile `main`, and gives every
+other user a `main` of their own. To replace an instance:
 
 ```sh
 docker compose stop api worker

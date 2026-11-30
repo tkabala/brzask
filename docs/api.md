@@ -79,17 +79,35 @@ $ brzask users disable alice           # ends her sessions; her tokens stop work
 A new install has one admin, `owner`. At its first start, while no user has a
 password, `owner` gets the one whose hash is in `AUTH_PASSWORD_HASH` (written
 by `brzask setup`); after that the setting is ignored, and passwords change
-with `brzask users passwd`. Admins may do everything. Members can log in, but
-until they have profiles of their own the API answers them 403. There is always
+with `brzask users passwd`. Every user reads and changes their own
+[profiles](#profiles); admins also manage the shared sources and the
+pipelines, which answer members 403. There is always
 at least one enabled admin: the last one cannot be disabled or made a member.
 Changes are recorded as `user:<name>`.
+
+### Profiles
+
+A profile is a reading context: its own interests, digests, opens, deep dives,
+conversations and feed. Every user starts with `main` and may add more, from
+the web app's API or the command line:
+
+```console
+$ brzask profiles list [--user alice]
+$ brzask profiles create fun --name "Just for fun" [--user alice]
+$ brzask profiles rename fun --slug play --name Play
+$ brzask profiles delete play          # with its digests, opens, interests and tokens
+```
+
+A slug is 1 to 32 lower-case letters, digits or hyphens, unique per user. A
+user's last profile cannot be deleted. The pipelines read and write the
+*default profile*: the first profile of the first admin.
 
 ### API tokens
 
 Scripts and agents use a token instead of a login:
 
 ```console
-$ brzask tokens create backup-script --scope read [--user alice]
+$ brzask tokens create backup-script --scope read [--user alice] [--profile fun]
 brz_...
 $ curl -H "Authorization: Bearer brz_..." https://brzask.example/api/v1/status
 ```
@@ -99,6 +117,8 @@ $ curl -H "Authorization: Bearer brz_..." https://brzask.example/api/v1/status
   [agents](agents.md#approving-changes): over MCP its changes wait for
   approval, and the API takes it as a read token. **`feed`** opens only
   [the feed](feed.md), carried in its URL; the API answers it 401.
+- A token reaches one profile of its user: `--profile`, or the user's first.
+  Under another profile's path it answers 404.
 - The token is printed once. Only its SHA-256 is stored, with its first 12
   characters, which `brzask tokens list` shows next to its scope, when it was
   created, last used (to the hour) and revoked.
@@ -140,7 +160,8 @@ interactive documentation, `/open` links carrying their signature (below), and
 
 ## Endpoints
 
-The interactive documentation lists every field; in short:
+The interactive documentation lists every field. What a profile reads and
+changes lives under `/api/v1/profiles/{slug}`; in short:
 
 | Endpoint | What it does |
 |---|---|
@@ -161,17 +182,32 @@ The interactive documentation lists every field; in short:
 | `POST /conversation-messages/{id}/retry`, `POST /conversation-messages/{id}/search` | Answer the latest failed answer again; run one search round (archive, and the web when configured) in the background and answer again (202) |
 | `GET /articles/{id}/conversation/markdown` | The answered questions as a Markdown file |
 | `GET /search?q=` | Articles closest in meaning to `q` |
+| `GET`, `POST /interests`, `GET`, `PATCH /interests/{id}` | Interests, their keywords and reader notes |
+
+The caller's own profiles, and what every profile shares (admins only), are
+directly under `/api/v1`:
+
+| Endpoint | What it does |
+|---|---|
+| `GET /me` | The caller's user name, role and profiles (a token sees its own profile only) |
+| `POST /profiles`, `PATCH`, `DELETE /profiles/{slug}` | Create, rename and delete a profile; deleting the last one answers 409 |
 | `GET /sources` | Sources by name, with fetch health and what each published in the last 30 days; `?status=pending` lists the ones waiting for a decision |
 | `POST /sources` | Add a source from its feed or any page of the site |
 | `GET`, `PATCH /sources/{id}` | Read, rename, or change the status of a source |
 | `GET /sources/opml` | Sources as an OPML file, active ones unless `?status=` says otherwise |
 | `POST /sources/opml` | Import the feeds of an OPML file (`{"opml": "...", "active": false}`): each is checked, new ones become pending (or active), known ones are left alone; checking stops after 45 seconds and the rest come back as `unchecked` |
-| `GET`, `POST /interests`, `GET`, `PATCH /interests/{id}` | Interests, their keywords and reader notes |
+| `GET /changes`, `POST /changes/{id}/approve`, `POST /changes/{id}/reject` | Changes waiting for approval, and the decision on each |
 | `GET /runs`, `GET /runs/{id}` | Pipeline runs with their stats and timings |
 | `GET /status` | Counts, the pause and the last run of each pipeline |
 | `GET`, `PUT`, `DELETE /pause` | Read, set or end a pause of the digest |
 
-All of them are under `/api/v1`. A few choices worth knowing:
+A few choices worth knowing:
+
+- **Another user's profile answers 404**, never 403, admins included
+  ([ADR 0028](decisions/0028-the-profile-is-part-of-the-path.md)). So does an
+  article, deep dive, conversation message or interest that is not in the
+  profile of the path: an article is visible in a profile once it entered that
+  profile's pool.
 
 - **Sources and interests are never deleted.** `PATCH` a source to `muted`
   (stop reading it) or `rejected` (decline a proposed one, which keeps it from
@@ -250,11 +286,13 @@ answers 400; start again without one.
 ## Opening articles
 
 Opening an article is a preference signal, so every link to an article
-goes through `/open?id=<article>&sig=<signature>`; each article in the API
-carries it as `open_url`. The signature is an HMAC of the article ID (with `t`
-for a chapter link, below) under
-`AUTH_SESSION_SECRET`: the link works from feed readers and mail, which send no
-cookie, while an ID alone needs a session. It answers `302 Found` with the article's address in `Location`
+goes through `/open?p=<profile>&id=<article>&sig=<signature>`; each article
+in the API carries it as `open_url`. The open is recorded in profile `p`. The
+signature is an HMAC of the profile, the article ID (and `t` for a chapter
+link, below) under `AUTH_SESSION_SECRET`: the link works from feed readers and
+mail, which send no cookie, while an unsigned link needs a session of the
+profile's user. Links from before profiles carry no `p`; they keep working
+and record in the default profile. It answers `302 Found` with the article's address in `Location`
 and records the first open. Following it again, from the digest, a feed reader
 or a bookmark, changes nothing, so the link can be shared and reused.
 
@@ -265,13 +303,13 @@ or a bookmark, changes nothing, so the link can be shared and reused.
 - `HEAD` answers the same redirect without recording it, so link checkers and
   previews that only look do not count as reading.
 - Only `http` and `https` links are followed; any other link answers 400.
-- A chapter of a brief links to `/open?id=<article>&t=<second>&sig=<signature>`,
+- A chapter of a brief links to `/open?p=<profile>&id=<article>&t=<second>&sig=<signature>`,
   which opens a YouTube video at that second (`t` from 0 to 86400). The
   signature covers `t`: a link's signature opens neither another second nor
   the plain link, and the plain link's signature takes no `t`.
 
 Entering an article's brief is a preference signal next to opening it: the
-web app sends `POST /api/v1/articles/{id}/brief-open`, which keeps the first
+web app sends `POST /api/v1/profiles/{slug}/articles/{id}/brief-open`, which keeps the first
 view as `brief_opened_at`. Articles carry `has_brief` to tell whether there
 is a brief to show.
 

@@ -25,6 +25,10 @@ With `AUTH_MODE=none` the feed needs no token: `https://news.example.com/feed`.
 
 ## What is in it
 
+The feed is the digest of the token's profile (`brzask tokens create reader
+--scope feed --profile fun` for another one), and its links record opens in
+that profile. Every user and profile can have a feed of its own.
+
 - The last seven days with a digest, newest first, in digest order within a
   day: up to 49 entries. A reader that polls once a week misses no day.
 - Each entry has the digest's title, the summary and why it matters, the

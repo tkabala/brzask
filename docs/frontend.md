@@ -22,9 +22,17 @@ origin, as they do in production. Over plain HTTP the session cookie is not
 
 ## Screens
 
+Every page of a profile's reading lives under `/p/<profile>/`
+([ADR 0028](decisions/0028-the-profile-is-part-of-the-path.md)); the paths
+below are relative to it. `/` opens the profile used last on this device when
+the reader still has it, else their first one, and the paths from before
+profiles (`/articles/<id>`, `/archive`, `/interests`, …) open the same page
+there. Sources, changes and status are shared by every profile and shown to
+admins only.
+
 | Path | Screen |
 |---|---|
-| `/` | Today's digest: a card per article, "why here?" from the ranking explanation |
+| `/p/<profile>/` | Today's digest: a card per article, "why here?" from the ranking explanation |
 | `/articles/<id>` | An article's brief: gist, points, caveats, a video's chapters, and the original; under it "Ask" leads to its conversation and "Go deeper" asks for a deep dive |
 | `/articles/<id>/chat` | Questions about the article answered from its stored material, with numbered sources; a search round on request; export buttons |
 | `/deep-dives`, `/deep-dives/<id>` | Deep dives newest first, unread ones marked; a report with its numbered sources, export buttons, or its state while it is written |
@@ -40,7 +48,7 @@ A card's title leads to the article's brief in the app when it has one
 page says what text the brief was written from, lists a video's chapters as
 links that start it at that point, and keeps "Open original" at the bottom of
 the screen. Showing a brief records one view (`POST
-/articles/{id}/brief-open`), which counts like an open; the card's opened mark
+/profiles/{slug}/articles/{id}/brief-open`), which counts like an open; the card's opened mark
 shows for either. Following an original or a chapter marks the article opened
 at once in every cached digest, while the server records the open as the
 browser passes through `/open`. A brief that is not written yet, or an article

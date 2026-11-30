@@ -8,25 +8,41 @@ what the states mean and why some columns exist.
 
 | Table | Holds |
 |---|---|
-| `sources` | RSS/Atom feeds, whether they are fetched, and where they came from |
-| `interests` | Topics you care about: keywords and free-text reader notes |
-| `articles` | Every fetched entry, its ranking, embedding, digest text and whether you opened it |
+| `sources` | RSS/Atom feeds, whether they are fetched, and where they came from; shared by every profile |
+| `profiles` | A user's reading contexts, each with its own slug (`main` first), name and order |
+| `interests` | Topics a profile cares about: keywords and free-text reader notes |
+| `articles` | Every fetched entry: its link, title, feed text and extracted text, shared by every profile |
+| `profile_articles` | One profile's view of an article: its place in the pool, its rank, the digest it was in, its digest text and the opens |
 | `article_contents` | The untruncated text of picked articles: page text, video transcript or feed description |
 | `article_briefs` | One brief per picked article: gist, points, caveats and, for videos, chapters |
-| `deep_dives` | Reports on an article written on request: background, steps to try, further reading, and their sources |
-| `conversations` | One per article the reader asked about |
+| `deep_dives` | Reports on an article written on request in a profile: background, steps to try, further reading, and their sources |
+| `conversations` | One per article and profile the reader asked about |
 | `conversation_messages` | Questions and their answers, with the usage of each answer's calls |
 | `conversation_sources` | What a conversation's answers may cite, numbered for its whole life |
 | `runs` | One row per pipeline run: status, stats, timings, error |
 | `settings` | Values changed at runtime, such as a pause (configuration lives in environment variables) |
-| `change_log` | Every change to sources, interests or configuration, by a person, a pipeline or an agent |
+| `change_log` | Every change to sources, interests, profiles or configuration, by a person, a pipeline or an agent; with the profile changed, when there is one |
 | `users` | Who logs in: user name, argon2 password hash, role (`admin` or `member`), when disabled |
-| `api_tokens` | Hashed API tokens of a user, with a `read`, `write`, `propose` or `feed` scope |
+| `api_tokens` | Hashed API tokens of a user, bound to one of their profiles, with a `read`, `write`, `propose` or `feed` scope |
 | `login_sessions` | Browsers logged in as a user, by hash of their cookie; logging out deletes the row |
+
+## Profiles and what they share
+
+A user has one or more profiles; each reads on its own. What a profile did with
+an article is a row of `profile_articles`, keyed by profile and article: the
+states below, the rank, the digest it was in, the digest text and the opens.
+The article itself (link, title, texts), its vectors, its stored content and
+its brief are shared, so a page is fetched, extracted and embedded once,
+however many profiles read it. An article is visible in a profile once it has
+a row there, that is once it entered that profile's pool. Deleting a profile
+deletes its rows, interests, deep dives, conversations and tokens.
+
+The pipelines read and write the *default profile*: the first profile of the
+first admin.
 
 ## Articles
 
-An article moves through these steps:
+An article moves through these steps in a profile:
 
 ```
 fetched ──► seen ──► ranked (rank set) ──► shown (in a digest) ──► opened

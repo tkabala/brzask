@@ -18,8 +18,11 @@ $ docker compose exec api brzask tokens create claude --scope read
 brz_...
 ```
 
-A token acts as the user it belongs to: the first admin unless
-`--user <name>` names another.
+A token acts as the user it belongs to (the first admin unless `--user <name>`
+names another), in one of their profiles: the first unless `--profile <slug>`
+names another. Every tool reads and changes that profile's digests, articles,
+interests and deep dives; the tools never see another profile. MCP is for
+admins' tokens for now.
 
 Then add the server to the agent. With Claude Code:
 
