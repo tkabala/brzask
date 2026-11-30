@@ -28,8 +28,11 @@ class Brief:
 
 
 class BriefRepository:
-    def __init__(self, session: Session) -> None:
+    """Briefs in one language: a profile reads the briefs of its digest language."""
+
+    def __init__(self, session: Session, language: str) -> None:
         self.session = session
+        self.language = language
 
     def missing(
         self, since: date, until: date, profile_id: int
@@ -43,7 +46,10 @@ class BriefRepository:
             select(Article, ArticleContent)
             .join(ProfileArticle, ProfileArticle.article_id == Article.id)
             .join(ArticleContent, ArticleContent.article_id == Article.id)
-            .outerjoin(ArticleBrief, ArticleBrief.article_id == Article.id)
+            .outerjoin(
+                ArticleBrief,
+                (ArticleBrief.article_id == Article.id) & (ArticleBrief.language == self.language),
+            )
             .where(
                 ProfileArticle.profile_id == profile_id,
                 ProfileArticle.digest_date >= since,
@@ -56,11 +62,12 @@ class BriefRepository:
         return [(article, content) for article, content in rows.tuples()]
 
     def save(self, article_id: int, brief: Brief, basis: BriefBasis, model: str) -> None:
-        """Store a brief; an article keeps the brief it was first given."""
+        """Store a brief; an article keeps the brief it was first given in a language."""
         self.session.execute(
             insert(ArticleBrief)
             .values(
                 article_id=article_id,
+                language=self.language,
                 gist=brief.gist,
                 points=list(brief.points),
                 caveats=list(brief.caveats),
@@ -70,11 +77,11 @@ class BriefRepository:
                 basis=basis,
                 model=model,
             )
-            .on_conflict_do_nothing(index_elements=[ArticleBrief.article_id])
+            .on_conflict_do_nothing(index_elements=[ArticleBrief.article_id, ArticleBrief.language])
         )
 
     def get(self, article_id: int) -> ArticleBrief | None:
-        return self.session.get(ArticleBrief, article_id)
+        return self.session.get(ArticleBrief, (article_id, self.language))
 
     def ids_with_brief(self, article_ids: Iterable[int]) -> set[int]:
         ids = list(article_ids)
@@ -82,6 +89,8 @@ class BriefRepository:
             return set()
         return set(
             self.session.scalars(
-                select(ArticleBrief.article_id).where(ArticleBrief.article_id.in_(ids))
+                select(ArticleBrief.article_id).where(
+                    ArticleBrief.article_id.in_(ids), ArticleBrief.language == self.language
+                )
             )
         )

@@ -24,9 +24,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from brzask.clients.feed_finder import FoundFeed, with_scheme
 from brzask.clients.http import AddressNotAllowedError
 from brzask.concurrency import ContextThreadPoolExecutor
-from brzask.db.models import Source, SourceOrigin, SourceStatus
+from brzask.db.models import Source, SourceOrigin, SourceStatus, Subscription, SubscriptionStatus
 from brzask.log import get_logger
-from brzask.repositories import SourceRepository
+from brzask.repositories import SourceRepository, SubscriptionRepository
 from brzask.services.errors import ServiceError
 from brzask.services.sources import SiteFeedFinder, propose_source
 from brzask.text import xml_chars
@@ -160,15 +160,16 @@ def import_outlines(
     finder: SiteFeedFinder,
     outlines: Sequence[Outline],
     *,
+    profile_id: int,
     actor: str,
     active: bool = False,
     deadline: float | None = None,
     workers: int = WORKERS,
     clock: Callable[[], float] = time.monotonic,
 ) -> ImportReport:
-    """Add the feeds of `outlines` that are not sources yet, after checking each one.
+    """Subscribe the profile to the feeds of `outlines` it lacks, after checking each one.
 
-    Feeds known in any status are left as they are, so a rejected feed is not
+    Feeds the profile has in any status are left as they are, so a rejected feed is not
     proposed again and importing the same file twice adds nothing. Lookups run
     `workers` at a time; those not finished by `deadline` (a `clock` reading)
     are reported as unchecked and the file can simply be imported again.
@@ -177,16 +178,16 @@ def import_outlines(
     with sessions.begin() as session:
         lookup: list[Outline] = []
         for outline in outlines:
-            known = _known(session, outline.xml_url)
+            known = _known(session, profile_id, outline.xml_url)
             if known is not None:
-                report.known.append(Known(outline.url, known.name, known.status))
+                report.known.append(Known(outline.url, known.source.name, known.view_status))
             elif not any(is_http_url(with_scheme(url)) for url in _urls(outline)):
                 report.failed.append(Failed(outline.url, "not an http(s) URL"))
             else:
                 lookup.append(outline)
 
     found, unchecked = _look_up(finder, lookup, workers, deadline, clock)
-    status = SourceStatus.ACTIVE if active else SourceStatus.PENDING
+    status = SubscriptionStatus.ACTIVE if active else SubscriptionStatus.PENDING
     for outline in lookup:
         if outline.url in unchecked:
             report.unchecked.append(outline.url)
@@ -196,8 +197,9 @@ def import_outlines(
             report.failed.append(Failed(outline.url, NO_FEED))
             continue
         with sessions.begin() as session:
-            source = propose_source(
+            subscription = propose_source(
                 session,
+                profile_id,
                 feed,
                 status=status,
                 origin=SourceOrigin.OPML,
@@ -206,10 +208,13 @@ def import_outlines(
                 note=None if active else "In an imported OPML file.",
                 name=outline.title,
             )
-            if source is not None:
-                report.added.append(Imported(source.id, source.name, source.url, source.status))
-            elif (known := _known(session, feed.url)) is not None:
-                report.known.append(Known(outline.url, known.name, known.status))
+            if subscription is not None:
+                source = subscription.source
+                report.added.append(
+                    Imported(source.id, source.name, source.url, subscription.view_status)
+                )
+            elif (known := _known(session, profile_id, feed.url)) is not None:
+                report.known.append(Known(outline.url, known.source.name, known.view_status))
     log.info(
         "opml imported",
         outlines=len(outlines),
@@ -221,8 +226,9 @@ def import_outlines(
     return report
 
 
-def _known(session: Session, url: str | None) -> Source | None:
-    return SourceRepository(session).get_by_url(with_scheme(url)) if url else None
+def _known(session: Session, profile_id: int, url: str | None) -> Subscription | None:
+    source = SourceRepository(session).get_by_url(with_scheme(url)) if url else None
+    return SubscriptionRepository(session, profile_id).get(source.id) if source else None
 
 
 def _urls(outline: Outline) -> list[str]:

@@ -11,6 +11,7 @@ from brzask.db.models import ArticleBrief, ProfileArticle, Run
 from brzask.repositories import BriefRepository, ProfileArticleRepository, RunRepository
 from brzask.repositories.articles import DigestDay
 from brzask.services.errors import NotFoundError
+from brzask.services.profiles import brief_language
 
 
 def digest_for(session: Session, profile_id: int, day: date) -> Sequence[ProfileArticle]:
@@ -52,15 +53,16 @@ def get_brief(
 ) -> tuple[ProfileArticle, ArticleBrief]:
     """An article with its brief; NotFoundError when either is missing."""
     article = get_article(session, profile_id, article_id)
-    brief = BriefRepository(session).get(article_id)
+    brief = BriefRepository(session, brief_language(session, profile_id)).get(article_id)
     if brief is None:
         raise NotFoundError(f"article {article_id} has no brief")
     return article, brief
 
 
-def briefed(session: Session, articles: Iterable[ProfileArticle]) -> set[int]:
-    """Article IDs of those of `articles` that have a brief."""
-    return BriefRepository(session).ids_with_brief(article.article_id for article in articles)
+def briefed(session: Session, profile_id: int, articles: Iterable[ProfileArticle]) -> set[int]:
+    """Article IDs of those of `articles` that have a brief in the profile's language."""
+    repository = BriefRepository(session, brief_language(session, profile_id))
+    return repository.ids_with_brief(article.article_id for article in articles)
 
 
 @dataclass(frozen=True, slots=True)

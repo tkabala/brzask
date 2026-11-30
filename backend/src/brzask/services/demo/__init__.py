@@ -12,13 +12,20 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Article, Source
+from brzask.db.models import (
+    Article,
+    Source,
+    SourceHealth,
+    SourceStatus,
+    SubscriptionStatus,
+)
 from brzask.repositories import (
     ArticleRepository,
     InterestRepository,
     ProfileArticleRepository,
     RunRepository,
     SourceRepository,
+    SubscriptionRepository,
 )
 from brzask.repositories.articles import DigestEntry, NewArticle
 from brzask.services.demo.content import INTERESTS
@@ -38,6 +45,8 @@ def seed_demo(session: Session, today: date, zone: ZoneInfo) -> DemoPlan:
     plan = demo_plan(today, zone)
 
     sources = SourceRepository(session)
+    profile_id = default_profile(session).id
+    subscriptions = SubscriptionRepository(session, profile_id)
     rows: dict[int, Source] = {}
     for planned in plan.sources:
         spec = planned.spec
@@ -45,13 +54,19 @@ def seed_demo(session: Session, today: date, zone: ZoneInfo) -> DemoPlan:
             name=spec.name,
             url=f"https://{spec.host}/feed.xml",
             site_url=f"https://{spec.host}/",
-            status=spec.status,
-            origin=spec.origin,
-            origin_detail=spec.origin_detail,
-            note=spec.note,
         )
         if source is None:  # cannot happen in an empty database
             raise ServiceError(f"could not add {spec.name}")
+        dead = spec.status is SourceStatus.DEAD
+        if dead:
+            sources.set_health(source, SourceHealth.DEAD, spec.note)
+        subscriptions.add(
+            source.id,
+            SubscriptionStatus.ACTIVE if dead else SubscriptionStatus(spec.status.value),
+            spec.origin,
+            origin_detail=spec.origin_detail,
+            note=None if dead else spec.note,
+        )
         source.created_at = planned.created_at
         if planned.fetched_at is not None:
             sources.record_fetch(source, planned.fetched_at)
@@ -59,7 +74,6 @@ def seed_demo(session: Session, today: date, zone: ZoneInfo) -> DemoPlan:
             sources.record_fetch(source, failed_at, error=spec.error, temporary=not spec.permanent)
         rows[planned.id] = source
 
-    profile_id = default_profile(session).id
     for interest in INTERESTS:
         InterestRepository(session, profile_id).add(
             interest.topic,

@@ -100,6 +100,7 @@ def test_the_v1_archive_still_imports(session: Session, sessions: sessionmaker[S
 
     assert counts == {
         "sources": 2,
+        "subscriptions": 2,
         "interests": 1,
         "articles": 3,
         "article_embeddings": 2,

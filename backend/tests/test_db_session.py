@@ -1,7 +1,7 @@
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Source, SourceOrigin, SourceStatus
+from brzask.db.models import Source
 from brzask.db.session import session_factory
 from tests.factories import Factories
 
@@ -27,8 +27,6 @@ def test_session_factory_keeps_objects_readable_after_commit(db_engine: Engine) 
         source = Source(
             name="Committed",
             url="https://committed.example/feed",
-            status=SourceStatus.ACTIVE,
-            origin=SourceOrigin.MANUAL,
         )
         session.add(source)
     try:

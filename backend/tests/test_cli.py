@@ -28,6 +28,7 @@ from brzask.db.models import (
     Source,
     SourceOrigin,
     SourceStatus,
+    SubscriptionStatus,
     TokenScope,
     User,
     UserRole,
@@ -40,9 +41,10 @@ from brzask.services.auth import verify_password
 from brzask.services.notify import TEST_MESSAGE, Message
 from brzask.services.opml import NO_FEED
 from brzask.services.pause import paused_until
+from brzask.services.profiles import default_profile
 from brzask.services.runs import RunContext, SkipRunError
 from brzask.services.sources import add_source, change_status, set_note
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 from tests.services.digest.fakes import FakeEmbedder
 from tests.services.test_replay import FakeModel
 
@@ -451,9 +453,14 @@ def test_config_rollback(cli: Invoke, make: Factories, session: Session) -> None
 def test_config_approve_and_reject(cli: Invoke, make: Factories, session: Session) -> None:
     source = make.source("Blog")
     muted = proposals.propose(
-        session, lambda: change_status(session, source, SourceStatus.MUTED, actor="agent:x")
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.MUTED, actor="agent:x"
+        ),
     )
-    noted = proposals.propose(session, lambda: set_note(session, source, "x", actor="agent:x"))
+    noted = proposals.propose(
+        session, lambda: set_note(session, subscription_of(session, source), "x", actor="agent:x")
+    )
     assert muted is not None and noted is not None
     session.commit()
 
@@ -467,12 +474,15 @@ def test_config_approve_and_reject(cli: Invoke, make: Factories, session: Sessio
     assert again.exit_code == 1
     assert f"change {muted.id} is applied" in again.stderr
     session.expire_all()
-    assert session.get_one(Source, source.id).status is SourceStatus.MUTED
+    assert subscription_of(session, source).view_status is SourceStatus.MUTED
 
 
 def test_config_reject_an_addition(cli: Invoke, session: Session) -> None:
     added = proposals.propose(
-        session, lambda: add_source(session, "https://blog.example/feed", actor="agent:x")
+        session,
+        lambda: add_source(
+            session, default_profile(session).id, "https://blog.example/feed", actor="agent:x"
+        ),
     )
     assert added is not None
     session.commit()
@@ -1141,3 +1151,27 @@ def test_export_after_a_killed_one(cli: Invoke, tmp_path: Path) -> None:
     assert gzip.decompress(path.read_bytes()).startswith(b'{"format":"brzask-export"')
     assert leftover.read_bytes() == b"half"  # not this run's file to delete
     assert sorted(p.name for p in tmp_path.iterdir()) == ["a.jsonl.gz", "a.jsonl.gz.partial"]
+
+
+def test_subscriptions_copy(cli: Invoke, session: Session, make: Factories) -> None:
+    make.source("A")
+    make.default_profile_of(make.user("anna"))
+    session.commit()
+
+    result = cli("subscriptions", "copy", "--from", "owner/main", "--to", "anna/main")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout == "Copied 1 sources from owner/main to anna/main.\n"
+
+
+def test_sources_list_by_profile(cli: Invoke, session: Session, make: Factories) -> None:
+    make.source("Mine")
+    anna = make.default_profile_of(make.user("anna"))
+    make.source("Hers", profile=anna)
+    session.commit()
+
+    mine = cli("sources", "list").stdout
+    hers = cli("sources", "list", "--profile", "anna/main").stdout
+
+    assert "Mine" in mine and "Hers" not in mine
+    assert "Hers" in hers and "Mine" not in hers

@@ -90,19 +90,19 @@ describe('changes', () => {
   it('shows sources as they are after an approval', async () => {
     const api = loggedInApi({})
     const user = userEvent.setup()
-    renderApp('/sources')
+    renderApp('/p/main/sources')
     await user.click(await screen.findByRole('link', { name: /Changes/ }))
     const card = await screen.findByRole('article', { name: `Mute ${String(mute?.entity)}` })
     await user.click(within(card).getByRole('button', { name: 'Approve' }))
     await vi.waitFor(() => {
       expect(api.sent(`POST /api/v1/changes/${String(mute?.id)}/approve`)).toHaveLength(1)
     })
-    const before = api.sent('GET /api/v1/sources').length
+    const before = api.sent('GET /api/v1/profiles/main/sources').length
 
     await user.click(screen.getByRole('link', { name: 'Sources' }))
 
     await vi.waitFor(() => {
-      expect(api.sent('GET /api/v1/sources').length).toBeGreaterThan(before)
+      expect(api.sent('GET /api/v1/profiles/main/sources').length).toBeGreaterThan(before)
     })
   })
 

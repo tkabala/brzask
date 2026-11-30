@@ -9,12 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from brzask.config.settings import AuthSettings
-from brzask.db.models import ApiToken, Change, SourceStatus, TokenScope
+from brzask.db.models import ApiToken, Change, SubscriptionStatus, TokenScope
 from brzask.services import proposals
 from brzask.services.sources import change_status
 from brzask.services.tokens import create_token, revoke_token
 from brzask.services.users import first_admin
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 
 
 @pytest.fixture
@@ -25,6 +25,9 @@ def auth_settings(password_auth: AuthSettings) -> AuthSettings:
 @pytest.fixture
 def client(app: FastAPI) -> TestClient:
     return TestClient(app, follow_redirects=False)
+
+
+SOURCES = "/api/v1/profiles/main/sources"
 
 
 def bearer(session: Session, scope: TokenScope, name: str | None = None) -> dict[str, str]:
@@ -42,9 +45,9 @@ def test_read_token_reads_but_cannot_change(
     headers = bearer(session, TokenScope.READ)
 
     assert client.get("/api/v1/status", headers=headers).status_code == 200
-    assert client.get("/api/v1/sources", headers=headers).status_code == 200
+    assert client.get(SOURCES, headers=headers).status_code == 200
     for method, url, body in [
-        ("PATCH", f"/api/v1/sources/{source.id}", {"name": "x"}),
+        ("PATCH", f"{SOURCES}/{source.id}", {"name": "x"}),
         ("POST", "/api/v1/profiles/main/interests", {"topic": "x"}),
         ("PUT", "/api/v1/pause", {"until": "2099-01-01T00:00:00Z"}),
         ("DELETE", "/api/v1/pause", None),
@@ -61,8 +64,8 @@ def test_propose_token_is_read_only_on_the_api(
     source = make.source()
     headers = bearer(session, TokenScope.PROPOSE)
 
-    assert client.get("/api/v1/sources", headers=headers).status_code == 200
-    response = client.patch(f"/api/v1/sources/{source.id}", json={"name": "x"}, headers=headers)
+    assert client.get(SOURCES, headers=headers).status_code == 200
+    response = client.patch(f"{SOURCES}/{source.id}", json={"name": "x"}, headers=headers)
     assert response.status_code == 403
     assert response.json()["detail"] == "This token may only read."
 
@@ -72,7 +75,10 @@ def test_only_a_write_token_decides_proposals(
 ) -> None:
     source = make.source()
     change = proposals.propose(
-        session, lambda: change_status(session, source, SourceStatus.MUTED, actor="agent:x")
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.MUTED, actor="agent:x"
+        ),
     )
     assert change is not None
     url = f"/api/v1/changes/{change.id}/approve"
@@ -98,7 +104,7 @@ def test_write_token_changes_without_csrf_and_is_the_actor(
     source = make.source("Old")
     headers = bearer(session, TokenScope.WRITE, "agent")
 
-    response = client.patch(f"/api/v1/sources/{source.id}", json={"name": "New"}, headers=headers)
+    response = client.patch(f"{SOURCES}/{source.id}", json={"name": "New"}, headers=headers)
 
     assert response.status_code == 200
     change = session.scalars(select(Change).where(Change.action == "source.rename")).one()
@@ -144,7 +150,7 @@ def test_last_use_is_recorded(client: TestClient, session: Session) -> None:
 def test_last_use_is_recorded_when_the_route_fails(client: TestClient, session: Session) -> None:
     headers = bearer(session, TokenScope.READ, "cron")
 
-    assert client.get("/api/v1/sources/999999", headers=headers).status_code == 404
+    assert client.get("/api/v1/profiles/main/sources/999999", headers=headers).status_code == 404
 
     session.expire_all()
     token = session.scalars(select(ApiToken).where(ApiToken.name == "cron")).one()

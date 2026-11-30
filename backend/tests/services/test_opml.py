@@ -11,7 +11,8 @@ from brzask.clients.feed_finder import FoundFeed
 from brzask.db.models import Change, Source, SourceOrigin, SourceStatus
 from brzask.services.errors import ServiceError
 from brzask.services.opml import NO_FEED, Outline, _find, import_outlines, parse_opml, render_opml
-from tests.factories import Factories
+from brzask.services.profiles import default_profile
+from tests.factories import Factories, subscription_of
 
 OPML = b"""<?xml version="1.0" encoding="UTF-8"?>
 <opml version="2.0">
@@ -29,6 +30,11 @@ OPML = b"""<?xml version="1.0" encoding="UTF-8"?>
   </body>
 </opml>
 """
+
+
+def main_id(sessions: sessionmaker[Session]) -> int:
+    with sessions() as session:
+        return default_profile(session).id
 
 
 def test_parses_feeds_from_nested_folders_once_each() -> None:
@@ -107,16 +113,21 @@ def test_imports_new_feeds_as_pending_with_the_files_names(
     finder = Finder({"https://a.example/feed": feed("https://a.example/feed")})
     outline = Outline("https://a.example/feed", None, "My name for A", "Tech")
 
-    report = import_outlines(sessions, finder, [outline], actor="cli")
+    report = import_outlines(sessions, finder, [outline], profile_id=main_id(sessions), actor="cli")
 
     source = session.scalars(select(Source)).one()
-    assert (source.name, source.status, source.origin, source.origin_detail) == (
+    assert (
+        source.name,
+        subscription_of(session, source).view_status,
+        subscription_of(session, source).origin,
+        subscription_of(session, source).origin_detail,
+    ) == (
         "My name for A",
         SourceStatus.PENDING,
         SourceOrigin.OPML,
         "Tech",
     )
-    assert source.note == "In an imported OPML file."
+    assert subscription_of(session, source).note == "In an imported OPML file."
     assert [(a.name, a.status) for a in report.added] == [("My name for A", SourceStatus.PENDING)]
     change = session.scalars(select(Change)).one()
     assert (change.actor, change.action) == ("cli", "source.propose")
@@ -131,12 +142,17 @@ def test_follows_them_right_away_when_asked(
         sessions,
         finder,
         [Outline("https://a.example/feed", None, None, None)],
+        profile_id=main_id(sessions),
         actor="cli",
         active=True,
     )
 
     source = session.scalars(select(Source)).one()
-    assert (source.name, source.status, source.note) == ("Feed title", SourceStatus.ACTIVE, None)
+    assert (
+        source.name,
+        subscription_of(session, source).view_status,
+        subscription_of(session, source).note,
+    ) == ("Feed title", SourceStatus.ACTIVE, None)
 
 
 def test_leaves_known_feeds_alone_without_asking_the_site(
@@ -146,7 +162,11 @@ def test_leaves_known_feeds_alone_without_asking_the_site(
     finder = Finder()
 
     report = import_outlines(
-        sessions, finder, [Outline("a.example/feed", None, "A", None)], actor="cli"
+        sessions,
+        finder,
+        [Outline("a.example/feed", None, "A", None)],
+        profile_id=main_id(sessions),
+        actor="cli",
     )
 
     assert [(k.name, k.status) for k in report.known] == [("Declined", SourceStatus.REJECTED)]
@@ -160,7 +180,11 @@ def test_a_feed_found_under_a_known_url_counts_as_known(
     finder = Finder({"https://a.example/": feed("https://a.example/feed")})
 
     report = import_outlines(
-        sessions, finder, [Outline(None, "https://a.example/", "A", None)], actor="cli"
+        sessions,
+        finder,
+        [Outline(None, "https://a.example/", "A", None)],
+        profile_id=main_id(sessions),
+        actor="cli",
     )
 
     assert (report.added, [k.name for k in report.known]) == ([], ["Followed"])
@@ -173,6 +197,7 @@ def test_looks_up_the_site_when_the_feed_url_fails(sessions: sessionmaker[Sessio
         sessions,
         finder,
         [Outline("https://a.example/old-feed", "https://a.example/", "A", None)],
+        profile_id=main_id(sessions),
         actor="cli",
     )
 
@@ -187,7 +212,9 @@ def test_reports_feeds_that_cannot_be_found(sessions: sessionmaker[Session]) -> 
         Outline("ftp://files.example/feed", None, None, None),
     ]
 
-    report = import_outlines(sessions, Finder(), outlines, actor="cli")
+    report = import_outlines(
+        sessions, Finder(), outlines, profile_id=main_id(sessions), actor="cli"
+    )
 
     assert [(f.url, f.reason) for f in report.failed] == [
         ("ftp://files.example/feed", "not an http(s) URL"),
@@ -215,7 +242,14 @@ def test_stops_looking_at_the_deadline(sessions: sessionmaker[Session]) -> None:
 
     try:
         report = import_outlines(
-            sessions, finder, outlines, actor="api", deadline=0.2, workers=2, clock=clock
+            sessions,
+            finder,
+            outlines,
+            profile_id=main_id(sessions),
+            actor="api",
+            deadline=0.2,
+            workers=2,
+            clock=clock,
         )
     finally:
         finder.release.set()
@@ -236,7 +270,7 @@ def test_two_outlines_of_one_feed_add_it_once(sessions: sessionmaker[Session]) -
         Outline(None, "https://a.example/", "A site", None),
     ]
 
-    report = import_outlines(sessions, finder, outlines, actor="cli")
+    report = import_outlines(sessions, finder, outlines, profile_id=main_id(sessions), actor="cli")
 
     assert [a.name for a in report.added] == ["A"]
     assert [(k.url, k.name) for k in report.known] == [("https://a.example/", "A")]
@@ -254,7 +288,7 @@ def test_the_files_name_wins_over_a_release_feeds_project_name(
         Outline("https://n.example/feed", None, "42", None),  # would read as an ID
     ]
 
-    import_outlines(sessions, finder, outlines, actor="cli")
+    import_outlines(sessions, finder, outlines, profile_id=main_id(sessions), actor="cli")
 
     assert session.scalars(select(Source.name).order_by(Source.id)).all() == [
         "Tool releases",

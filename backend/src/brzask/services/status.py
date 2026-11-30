@@ -10,7 +10,7 @@ from brzask.repositories import (
     EmbeddingRepository,
     ProfileArticleRepository,
     RunRepository,
-    SourceRepository,
+    SubscriptionRepository,
 )
 from brzask.repositories.articles import ArticleCounts
 from brzask.services.embeddings import active_model
@@ -31,9 +31,10 @@ class Status:
 
 def get_status(session: Session, now: datetime, configured_model: str) -> Status:
     """`configured_model` is EMBEDDING_MODEL, active until `reembed` switches."""
-    counts = SourceRepository(session).count_by_status()
+    profile_id = default_profile(session).id
+    counts = SubscriptionRepository(session, profile_id).count_by_status()
     runs = RunRepository(session)
-    articles = ProfileArticleRepository(session, default_profile(session).id)
+    articles = ProfileArticleRepository(session, profile_id)
     return Status(
         articles=articles.counts(),
         sources={status: counts.get(status, 0) for status in SourceStatus},

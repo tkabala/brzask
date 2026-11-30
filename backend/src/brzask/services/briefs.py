@@ -195,7 +195,7 @@ def write_missing(context: RunContext, llm: ChatModel, language: Language, day: 
     context.stats["briefs"] = stats
     with context.stage("briefs"):
         with context.sessions.begin() as session:
-            missing = BriefRepository(session).missing(
+            missing = BriefRepository(session, language.code).missing(
                 since=day - timedelta(days=1), until=day, profile_id=context.profile_id
             )
             interests = interest_context(session, context.profile_id)
@@ -208,7 +208,9 @@ def write_missing(context: RunContext, llm: ChatModel, language: Language, day: 
                     llm, content, article, interests, language, context.usage
                 )
                 with context.sessions.begin() as session:
-                    BriefRepository(session).save(article.id, brief, written_on, model)
+                    BriefRepository(session, language.code).save(
+                        article.id, brief, written_on, model
+                    )
             except NothingToBriefError as nothing:
                 log.info("nothing to brief", article_id=article.id, gist=str(nothing))
                 stats["empty"] += 1

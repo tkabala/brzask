@@ -25,6 +25,7 @@ import { Route as ArticlesIdChatRouteImport } from './routes/articles.$id_.chat'
 import { Route as PProfileIndexRouteImport } from './routes/p/$profile/index'
 import { Route as PProfileInterestsRouteImport } from './routes/p/$profile/interests'
 import { Route as PProfileSearchRouteImport } from './routes/p/$profile/search'
+import { Route as PProfileSourcesRouteImport } from './routes/p/$profile/sources'
 import { Route as PProfileArchiveIndexRouteImport } from './routes/p/$profile/archive/index'
 import { Route as PProfileArchiveDayRouteImport } from './routes/p/$profile/archive/$day'
 import { Route as PProfileArticlesIdRouteImport } from './routes/p/$profile/articles.$id'
@@ -112,6 +113,11 @@ const PProfileSearchRoute = PProfileSearchRouteImport.update({
   path: '/search',
   getParentRoute: () => PProfileRouteRoute,
 } as any)
+const PProfileSourcesRoute = PProfileSourcesRouteImport.update({
+  id: '/sources',
+  path: '/sources',
+  getParentRoute: () => PProfileRouteRoute,
+} as any)
 const PProfileArchiveIndexRoute = PProfileArchiveIndexRouteImport.update({
   id: '/archive/',
   path: '/archive/',
@@ -159,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/articles/$id/chat': typeof ArticlesIdChatRoute
   '/p/$profile/interests': typeof PProfileInterestsRoute
   '/p/$profile/search': typeof PProfileSearchRoute
+  '/p/$profile/sources': typeof PProfileSourcesRoute
   '/p/$profile/': typeof PProfileIndexRoute
   '/p/$profile/archive/$day': typeof PProfileArchiveDayRoute
   '/p/$profile/articles/$id': typeof PProfileArticlesIdRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/articles/$id/chat': typeof ArticlesIdChatRoute
   '/p/$profile/interests': typeof PProfileInterestsRoute
   '/p/$profile/search': typeof PProfileSearchRoute
+  '/p/$profile/sources': typeof PProfileSourcesRoute
   '/p/$profile': typeof PProfileIndexRoute
   '/p/$profile/archive/$day': typeof PProfileArchiveDayRoute
   '/p/$profile/articles/$id': typeof PProfileArticlesIdRoute
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/articles/$id_/chat': typeof ArticlesIdChatRoute
   '/p/$profile/interests': typeof PProfileInterestsRoute
   '/p/$profile/search': typeof PProfileSearchRoute
+  '/p/$profile/sources': typeof PProfileSourcesRoute
   '/p/$profile/': typeof PProfileIndexRoute
   '/p/$profile/archive/$day': typeof PProfileArchiveDayRoute
   '/p/$profile/articles/$id': typeof PProfileArticlesIdRoute
@@ -233,6 +242,7 @@ export interface FileRouteTypes {
     | '/articles/$id/chat'
     | '/p/$profile/interests'
     | '/p/$profile/search'
+    | '/p/$profile/sources'
     | '/p/$profile/'
     | '/p/$profile/archive/$day'
     | '/p/$profile/articles/$id'
@@ -256,6 +266,7 @@ export interface FileRouteTypes {
     | '/articles/$id/chat'
     | '/p/$profile/interests'
     | '/p/$profile/search'
+    | '/p/$profile/sources'
     | '/p/$profile'
     | '/p/$profile/archive/$day'
     | '/p/$profile/articles/$id'
@@ -280,6 +291,7 @@ export interface FileRouteTypes {
     | '/articles/$id_/chat'
     | '/p/$profile/interests'
     | '/p/$profile/search'
+    | '/p/$profile/sources'
     | '/p/$profile/'
     | '/p/$profile/archive/$day'
     | '/p/$profile/articles/$id'
@@ -419,6 +431,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PProfileSearchRouteImport
       parentRoute: typeof PProfileRouteRoute
     }
+    '/p/$profile/sources': {
+      id: '/p/$profile/sources'
+      path: '/sources'
+      fullPath: '/p/$profile/sources'
+      preLoaderRoute: typeof PProfileSourcesRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
     '/p/$profile/archive/': {
       id: '/p/$profile/archive/'
       path: '/archive'
@@ -467,6 +486,7 @@ declare module '@tanstack/react-router' {
 interface PProfileRouteRouteChildren {
   PProfileInterestsRoute: typeof PProfileInterestsRoute
   PProfileSearchRoute: typeof PProfileSearchRoute
+  PProfileSourcesRoute: typeof PProfileSourcesRoute
   PProfileIndexRoute: typeof PProfileIndexRoute
   PProfileArchiveDayRoute: typeof PProfileArchiveDayRoute
   PProfileArticlesIdRoute: typeof PProfileArticlesIdRoute
@@ -479,6 +499,7 @@ interface PProfileRouteRouteChildren {
 const PProfileRouteRouteChildren: PProfileRouteRouteChildren = {
   PProfileInterestsRoute: PProfileInterestsRoute,
   PProfileSearchRoute: PProfileSearchRoute,
+  PProfileSourcesRoute: PProfileSourcesRoute,
   PProfileIndexRoute: PProfileIndexRoute,
   PProfileArchiveDayRoute: PProfileArchiveDayRoute,
   PProfileArticlesIdRoute: PProfileArticlesIdRoute,

@@ -33,6 +33,7 @@ from brzask import __version__
 from brzask.api import (
     articles,
     auth,
+    catalogue,
     changes,
     conversations,
     deep_dives,
@@ -178,15 +179,15 @@ def create_app(
         dependencies=[Depends(require_user), Depends(get_current_profile)],
         responses=problems.responses(HTTPStatus.UNAUTHORIZED, HTTPStatus.NOT_FOUND),
     )
-    for module in (digests, articles, deep_dives, conversations, search, interests):
+    for module in (digests, articles, deep_dives, conversations, search, interests, sources):
         profile_api.include_router(module.router)
-    # Shared by every profile: the sources, the pipelines and their history.
+    # Shared by every profile: the catalogue of feeds, the pipelines and their history.
     admin_api = APIRouter(
         prefix=API_PREFIX,
         dependencies=[Depends(require_user), Depends(require_admin)],
         responses=problems.responses(HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN),
     )
-    for module in (sources, changes, runs, status):
+    for module in (catalogue, changes, runs, status):
         admin_api.include_router(module.router)
     me_api = APIRouter(
         prefix=API_PREFIX,

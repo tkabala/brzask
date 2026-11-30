@@ -250,7 +250,7 @@ export const handlers = [
   }),
 
   // --- Sources ----------------------------------------------------------------
-  http.get(`${API}/sources`, ({ request }) => {
+  http.get(`${P}/sources`, ({ request }) => {
     const url = new URL(request.url)
     const statuses = url.searchParams.getAll('status')
     const items = db.sources
@@ -258,7 +258,7 @@ export const handlers = [
       .sort((a, b) => a.name.localeCompare(b.name))
     return page(items, url)
   }),
-  http.post(`${API}/sources`, async ({ request }) => {
+  http.post(`${P}/sources`, async ({ request }) => {
     const body = (await request.json()) as NewSource
     if (!body.url.includes('.')) {
       return problem(404, 'Not Found', `no RSS or Atom feed found for ${body.url}`)
@@ -280,7 +280,7 @@ export const handlers = [
     return HttpResponse.json(added, { status: 201 })
   }),
   // Before `sources/:id`, which would take `opml` for an ID.
-  http.get(`${API}/sources/opml`, () => {
+  http.get(`${P}/sources/opml`, () => {
     const opml = document.implementation.createDocument(null, 'opml')
     opml.documentElement.setAttribute('version', '2.0')
     const body = opml.documentElement.appendChild(opml.createElement('body'))
@@ -294,7 +294,7 @@ export const handlers = [
       headers: { 'Content-Type': 'text/x-opml' },
     })
   }),
-  http.post(`${API}/sources/opml`, async ({ request }) => {
+  http.post(`${P}/sources/opml`, async ({ request }) => {
     const body = (await request.json()) as OpmlImport
     const parsed = new DOMParser().parseFromString(body.opml, 'application/xml')
     if (parsed.documentElement.nodeName !== 'opml') {
@@ -330,13 +330,13 @@ export const handlers = [
     }
     return HttpResponse.json(report)
   }),
-  http.get(`${API}/sources/:id`, ({ params }) => {
+  http.get(`${P}/sources/:id`, ({ params }) => {
     const source = db.sources.find((s) => String(s.id) === params.id)
     return source
       ? HttpResponse.json(source)
       : problem(404, 'Not Found', `no source ${String(params.id)}`)
   }),
-  http.patch(`${API}/sources/:id`, async ({ params, request }) => {
+  http.patch(`${P}/sources/:id`, async ({ params, request }) => {
     const source = db.sources.find((s) => String(s.id) === params.id)
     if (!source) return problem(404, 'Not Found', `no source ${String(params.id)}`)
     const change = (await request.json()) as SourceChange

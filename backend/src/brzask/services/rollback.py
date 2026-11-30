@@ -12,12 +12,21 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Change, ChangeStatus, Interest, Source, SourceStatus
+from brzask.db.models import (
+    Change,
+    ChangeStatus,
+    Interest,
+    Source,
+    SourceHealth,
+    Subscription,
+    SubscriptionStatus,
+)
 from brzask.repositories import (
     ChangeRepository,
     InterestRepository,
     SettingRepository,
     SourceRepository,
+    SubscriptionRepository,
 )
 from brzask.services.change_records import (
     entity_id_of,
@@ -137,25 +146,60 @@ def _locked_source(session: Session, change: Change) -> Source:
     return source
 
 
-def _set_status(session: Session, source: Source, status: SourceStatus, note: str | None) -> Undone:
-    """Set a source's status; becoming active forgets past failures, as enabling does."""
-    before = {"status": source.status.value, "note": source.note}
-    sources = SourceRepository(session)
-    sources.set_status(source, status, note)
-    if status is SourceStatus.ACTIVE:
+def _locked_subscription(session: Session, change: Change) -> Subscription:
+    """The subscription a change is about; changes logged before subscriptions existed
+    were about the default profile's."""
+    subscription = SubscriptionRepository(
+        session, profile_of_change(session, change)
+    ).get_for_update(entity_id_of(change))
+    if subscription is None:
+        raise ConflictError(f"the source of change {change.id} no longer exists")
+    return subscription
+
+
+def _set_status(
+    session: Session, subscription: Subscription, status: SubscriptionStatus, note: str | None
+) -> Undone:
+    """Set a subscription's status; becoming active revives a dead feed, as enabling does."""
+    before = {"status": subscription.status.value, "note": subscription.note}
+    SubscriptionRepository(session, subscription.profile_id).set_status(subscription, status, note)
+    source = subscription.source
+    if status is SubscriptionStatus.ACTIVE:
+        sources = SourceRepository(session)
+        if source.status is SourceHealth.DEAD:
+            sources.set_health(source, SourceHealth.ACTIVE)
         sources.reset_fetch_health(source)
     return Undone(before=before, after={"status": status.value, "note": note})
 
 
 def _undo_status(session: Session, change: Change, _now: datetime) -> Undone:
-    source = _locked_source(session, change)
     before, after = logged(change.before), logged(change.after)
-    require_unchanged(change, "status", after["status"], source.status.value)
+    if change.action == "source.dead" or after["status"] == "dead":
+        return _undo_dead(session, change)
+    subscription = _locked_subscription(session, change)
+    require_unchanged(change, "status", after["status"], subscription.status.value)
     # A status change sets the note to its reason; a note edited since is kept.
-    require_unchanged(change, "note", change.reason, source.note)
+    require_unchanged(change, "note", change.reason, subscription.note)
     note = before.get("note")
     require_type(note is None or isinstance(note, str))
-    return _set_status(session, source, SourceStatus(before["status"]), note)
+    status = before["status"]
+    # Before subscriptions, a dead feed was a source status; it comes back active.
+    restored = SubscriptionStatus.ACTIVE if status == "dead" else SubscriptionStatus(status)
+    return _set_status(session, subscription, restored, note)
+
+
+def _undo_dead(session: Session, change: Change) -> Undone:
+    """Fetch a feed the review marked dead again, its failures forgotten."""
+    source = _locked_source(session, change)
+    require_unchanged(change, "status", "dead", source.status.value)
+    note = logged(change.before).get("note")
+    require_type(note is None or isinstance(note, str))
+    sources = SourceRepository(session)
+    sources.set_health(source, SourceHealth.ACTIVE)
+    sources.reset_fetch_health(source)
+    return Undone(
+        before={"status": SourceHealth.DEAD.value}, after={"status": SourceHealth.ACTIVE.value}
+    )
 
 
 def _undo_rename(session: Session, change: Change, _now: datetime) -> Undone:
@@ -174,12 +218,12 @@ def _undo_rename(session: Session, change: Change, _now: datetime) -> Undone:
 
 
 def _undo_note(session: Session, change: Change, _now: datetime) -> Undone:
-    source = _locked_source(session, change)
-    require_unchanged(change, "note", logged(change.after)["note"], source.note)
+    subscription = _locked_subscription(session, change)
+    require_unchanged(change, "note", logged(change.after)["note"], subscription.note)
     note = logged(change.before)["note"]
     require_type(note is None or _is_text(note))
-    undone = Undone(before={"note": source.note}, after={"note": note})
-    source.note = note
+    undone = Undone(before={"note": subscription.note}, after={"note": note})
+    subscription.note = note
     session.flush()
     return undone
 
@@ -196,16 +240,16 @@ def _undo_reject(session: Session, change: Change, now: datetime) -> Undone:
 # A source's row stays when its addition is undone: articles point to it, and a
 # known URL is never proposed again. It was fetched if it was active, so it counts
 # as once enabled; a pending one never was.
-_AFTER_ADDITION = {"active": SourceStatus.MUTED, "pending": SourceStatus.REJECTED}
+_AFTER_ADDITION = {"active": SubscriptionStatus.MUTED, "pending": SubscriptionStatus.REJECTED}
 
 
 def _undo_addition(session: Session, change: Change, _now: datetime) -> Undone:
-    source = _locked_source(session, change)
+    subscription = _locked_subscription(session, change)
     # A source added by hand logs no status; it is always active.
-    status = logged(change.after).get("status", SourceStatus.ACTIVE.value)
-    require_unchanged(change, "status", status, source.status.value)
+    status = logged(change.after).get("status", SubscriptionStatus.ACTIVE.value)
+    require_unchanged(change, "status", status, subscription.status.value)
     return _set_status(
-        session, source, _AFTER_ADDITION[status], f"rolled back (change {change.id})"
+        session, subscription, _AFTER_ADDITION[status], f"rolled back (change {change.id})"
     )
 
 

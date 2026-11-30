@@ -47,7 +47,7 @@ class DigestDayOut(BaseModel):
 
 def _digest(session: DbSession, profile: Profile, links: Auth, day: date) -> DigestOut:
     articles = digests.digest_for(session, profile.id, day)
-    briefed = digests.briefed(session, articles)
+    briefed = digests.briefed(session, profile.id, articles)
     return DigestOut(
         date=day, articles=[ArticleOut.of(a, links, a.article_id in briefed) for a in articles]
     )

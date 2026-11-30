@@ -17,7 +17,7 @@ from brzask.services.visited import (
     related,
     site_of,
 )
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 from tests.services.digest.fakes import NOW, context
 
 
@@ -155,13 +155,20 @@ def test_propose_visited_adds_pending_sources_for_new_sites(
         "https://rejected.net/a",
     ]
     added = session.scalars(select(Source).where(Source.url == "https://newsite.dev/feed")).one()
-    assert (added.name, added.status, added.origin) == (
+    subscription = subscription_of(session, added)
+    assert (added.name, subscription.view_status, subscription.origin) == (
         "New Site",
         SourceStatus.PENDING,
         SourceOrigin.VISITED,
     )
-    assert (added.site_url, added.origin_detail) == ("https://newsite.dev", "https://newsite.dev/a")
-    assert added.note == 'You read "A good post" from this site; it is not a source yet.'
+    assert (added.site_url, subscription.origin_detail) == (
+        "https://newsite.dev",
+        "https://newsite.dev/a",
+    )
+    assert (
+        subscription_of(session, added).note
+        == 'You read "A good post" from this site; it is not a source yet.'
+    )
     (change,) = ChangeRepository(session).find(
         limit=5, entity_type="source", entity_id=str(added.id)
     )

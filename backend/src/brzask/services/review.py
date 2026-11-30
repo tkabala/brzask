@@ -2,19 +2,21 @@
 and mark dead the ones whose feed stopped working.
 
 Runs before discovery, so sources muted in the morning free their place the
-same day. Only active sources are reviewed.
+same day. Fetch health is the catalogue's: a dead feed is dead for every
+profile. Muting is each profile's: a feed one reader never opens may be
+another's favourite.
 """
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from brzask.db.models import Source, SourceStatus
+from brzask.db.models import Source, SourceHealth, Subscription, SubscriptionStatus
 from brzask.log import get_logger
-from brzask.repositories import SourceRepository
+from brzask.repositories import SourceRepository, SubscriptionRepository
 from brzask.repositories.sources import SourceStats
-from brzask.services.runs import RunContext
-from brzask.services.sources import change_status
+from brzask.services.runs import RunContext, require_profile
+from brzask.services.sources import change_status, mark_dead
 
 log = get_logger(__name__)
 
@@ -41,18 +43,14 @@ class Decision(StrEnum):
     DEAD = "dead"
 
 
-# Decisions that switch a source off.
-_NEW_STATUS = {Decision.MUTE: SourceStatus.MUTED, Decision.DEAD: SourceStatus.DEAD}
-
-
 @dataclass(frozen=True, slots=True)
 class Verdict:
     decision: Decision
-    note: str | None = None  # stored as the source's note when it is muted or marked dead
+    note: str | None = None  # stored as the note of the muted subscription or dead feed
 
 
-def evaluate(source: Source, stats: SourceStats | None, now: datetime) -> Verdict:
-    """The decision for one active source, from its fetch health and its stats.
+def health_verdict(source: Source) -> Verdict | None:
+    """`dead` when the feed's fetches have failed long enough, else None.
 
     A feed counts as failing for as long as its failed fetches span, from the
     first one to the last: a single failure before the digest was paused is
@@ -61,10 +59,25 @@ def evaluate(source: Source, stats: SourceStats | None, now: datetime) -> Verdic
     permanent = source.permanent_failing_since
     if permanent is not None and _failed_for(source, permanent) >= DEAD_AFTER_PERMANENT:
         return Verdict(Decision.DEAD, _dead_note(source, permanent))
-    since = source.failing_since
-    if since is not None and _failed_for(source, since) >= DEAD_AFTER_ANY:
-        return Verdict(Decision.DEAD, _dead_note(source, since))
-    if now - source.created_at < PROBATION:
+    failing = source.failing_since
+    if failing is not None and _failed_for(source, failing) >= DEAD_AFTER_ANY:
+        return Verdict(Decision.DEAD, _dead_note(source, failing))
+    return None
+
+
+def evaluate(
+    source: Source, stats: SourceStats | None, now: datetime, *, since: datetime | None = None
+) -> Verdict:
+    """The decision for one active source, from its fetch health and its stats.
+
+    `since` is when the profile subscribed: the probation runs from then, as a
+    reader needs time with a feed before it can be judged (default: when the
+    feed entered the catalogue).
+    """
+    dead = health_verdict(source)
+    if dead is not None:
+        return dead
+    if now - (since or source.created_at) < PROBATION:
         return Verdict(Decision.PROBATION)
     articles = stats.articles if stats else 0
     if articles == 0:
@@ -85,20 +98,49 @@ def evaluate(source: Source, stats: SourceStats | None, now: datetime) -> Verdic
 
 
 def review_sources(context: RunContext) -> None:
-    """Review every active source; mute and mark dead outside a dry run."""
-    now = context.started_at
+    """Mark dead feeds in the catalogue, then review the profile's subscriptions."""
+    review_catalogue(context)
+    review_subscriptions(context)
+
+
+def review_catalogue(context: RunContext) -> None:
+    """Mark dead the working feeds someone reads whose fetches keep failing."""
     with context.sessions.begin() as session:
         repository = SourceRepository(session)
-        stats = repository.stats(now - STATS_WINDOW, profile_id=context.profile_id)
-        verdicts = [
-            (source, evaluate(source, stats.get(source.id), now))
-            for source in repository.find(SourceStatus.ACTIVE)
+        alive = repository.find(SourceHealth.ACTIVE)
+        read = repository.subscribers([source.id for source in alive])
+        dead = [
+            (source, verdict)
+            for source in alive
+            if source.id in read
+            for verdict in [health_verdict(source)]
+            if verdict is not None
         ]
         if not context.dry_run:
-            for source, verdict in verdicts:
-                status = _NEW_STATUS.get(verdict.decision)
-                if status is not None:
-                    change_status(session, source, status, actor=ACTOR, reason=verdict.note)
+            for source, verdict in dead:
+                mark_dead(session, source, actor=ACTOR, note=verdict.note)
+        context.stats["dead"] = [{"name": s.name, "note": v.note} for s, v in dead]
+    log.info("feeds checked", dead=len(dead))
+
+
+def review_subscriptions(context: RunContext) -> None:
+    """Review the profile's active subscriptions; mute outside a dry run."""
+    now = context.started_at
+    profile_id = require_profile(context)
+    with context.sessions.begin() as session:
+        subscriptions = SubscriptionRepository(session, profile_id)
+        stats = SourceRepository(session).stats(now - STATS_WINDOW, profile_id=profile_id)
+        verdicts: list[tuple[Subscription, Verdict]] = [
+            (sub, evaluate(sub.source, stats.get(sub.source_id), now, since=sub.created_at))
+            for sub in subscriptions.find()
+            if sub.status is SubscriptionStatus.ACTIVE and sub.source.status is SourceHealth.ACTIVE
+        ]
+        if not context.dry_run:
+            for sub, verdict in verdicts:
+                if verdict.decision is Decision.MUTE:
+                    change_status(
+                        session, sub, SubscriptionStatus.MUTED, actor=ACTOR, reason=verdict.note
+                    )
         context.stats.update(
             {
                 "sources": len(verdicts),
@@ -107,16 +149,11 @@ def review_sources(context: RunContext) -> None:
                     for decision in Decision
                 },
                 "muted": [
-                    {"name": s.name, "note": v.note}
+                    {"name": s.source.name, "note": v.note}
                     for s, v in verdicts
                     if v.decision is Decision.MUTE
                 ],
-                "dead": [
-                    {"name": s.name, "note": v.note}
-                    for s, v in verdicts
-                    if v.decision is Decision.DEAD
-                ],
-                "quiet": [s.name for s, v in verdicts if v.decision is Decision.QUIET],
+                "quiet": [s.source.name for s, v in verdicts if v.decision is Decision.QUIET],
             }
         )
     log.info("sources reviewed", **context.stats["decisions"])

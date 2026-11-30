@@ -29,7 +29,7 @@ it('logs in with the demo password and shows the digest', async () => {
 
 it('moves an approved source out of the pending list', async () => {
   const user = userEvent.setup()
-  renderApp('/sources')
+  renderApp('/p/main/sources')
 
   const pending = await screen.findByRole('region', { name: 'Waiting for a decision' })
   await user.click(within(pending).getByRole('button', { name: 'Read it: Small Models Weekly' }))
@@ -54,7 +54,7 @@ it('pauses and resumes', async () => {
 
 it('answers a missing feed as the server does', async () => {
   const user = userEvent.setup()
-  renderApp('/sources')
+  renderApp('/p/main/sources')
 
   await user.type(await screen.findByLabelText('Feed or any page of the site'), 'nofeed')
   await user.click(screen.getByRole('button', { name: 'Add' }))

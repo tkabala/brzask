@@ -20,10 +20,10 @@ from brzask.clients.feed_finder import FeedFinder, FoundFeed
 from brzask.clients.feeds import FeedFetcher
 from brzask.clients.http import AddressNotAllowedError
 from brzask.config import get_settings
-from brzask.db.models import Article, SourceOrigin, SourceStatus
+from brzask.db.models import Article, SourceOrigin, SubscriptionStatus
 from brzask.log import get_logger
-from brzask.repositories import ProfileArticleRepository, SourceRepository
-from brzask.services.runs import RunContext
+from brzask.repositories import ProfileArticleRepository, SubscriptionRepository
+from brzask.services.runs import RunContext, require_profile
 from brzask.services.sources import propose_source
 from brzask.urls import host_matches, host_of
 
@@ -113,16 +113,17 @@ def _from_own_source(article: Article) -> bool:
 def propose_visited(context: RunContext, finder: FindsFeeds) -> None:
     """Propose a pending source for each new site opened lately; nothing is written in a dry run.
 
-    Every source counts as known whatever its status, so a site that was
-    rejected or muted is not proposed again.
+    Every source of the profile counts as known whatever its status, so a site
+    that was rejected or muted there is not proposed again. A feed another
+    profile reads is proposed from the catalogue.
     """
     since = context.started_at - OPENED_WINDOW
+    profile_id = require_profile(context)
     with context.sessions.begin() as session:
-        sources = SourceRepository(session).find()
+        sources = [sub.source for sub in SubscriptionRepository(session, profile_id).find()]
         sites = known_sites([s.url for s in sources] + [s.site_url for s in sources])
         opened = [
-            row.article
-            for row in ProfileArticleRepository(session, context.profile_id).opened_since(since)
+            row.article for row in ProfileArticleRepository(session, profile_id).opened_since(since)
         ]
         candidates = new_hosts(opened, sites)
 
@@ -145,16 +146,18 @@ def propose_visited(context: RunContext, finder: FindsFeeds) -> None:
             proposed.append({"host": candidate.host, "url": found.url})
             continue
         with context.sessions.begin() as session:
-            source = propose_source(
+            subscription = propose_source(
                 session,
+                profile_id,
                 found,
-                status=SourceStatus.PENDING,
+                status=SubscriptionStatus.PENDING,
                 origin=SourceOrigin.VISITED,
                 actor=ACTOR,
                 origin_detail=candidate.link,
                 note=f'You read "{candidate.title}" from this site; it is not a source yet.',
             )
-            if source is not None:
+            if subscription is not None:
+                source = subscription.source
                 proposed.append({"host": candidate.host, "url": source.url, "name": source.name})
 
     context.stats.update(

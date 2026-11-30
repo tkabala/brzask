@@ -17,7 +17,7 @@ from pydantic import AwareDatetime, Field
 from sqlalchemy.orm import Session
 
 from brzask.clients.feed_finder import with_scheme
-from brzask.db.models import Interest, Source, SourceOrigin, SourceStatus
+from brzask.db.models import Interest, SourceOrigin, Subscription, SubscriptionStatus
 from brzask.mcp import models
 from brzask.mcp.errors import service_errors
 from brzask.mcp.server import McpDeps, current_profile_id, require_change
@@ -52,15 +52,17 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
         with service_errors():
             with sessions.begin() as session:
                 # Before any request to the site, as the finder will read the URL.
-                sources.ensure_unknown(session, with_scheme(url))
+                profile_id = current_profile_id(session)
+                sources.ensure_unknown(session, profile_id, with_scheme(url))
             # No transaction is held while the site answers.
             with deps.clients.feed_finder() as finder:
                 found = sources.find_feed(finder, url)
             with sessions.begin() as session:
 
-                def write() -> Source:
+                def write() -> Subscription:
                     return sources.add_source(
                         session,
+                        profile_id,
                         found.url,
                         actor=actor,
                         name=name,
@@ -71,12 +73,13 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
                 if active and identity.proposes:
                     return _proposal(session, write)
                 if active:
-                    source: Source | None = write()
+                    source: Subscription | None = write()
                 else:
                     source = sources.propose_source(
                         session,
+                        profile_id,
                         found,
-                        status=SourceStatus.PENDING,
+                        status=SubscriptionStatus.PENDING,
                         origin=SourceOrigin.MANUAL,
                         actor=actor,
                         name=name,
@@ -97,11 +100,11 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
         identity = require_change()
         actor = identity.actor
         with sessions.begin() as session, service_errors():
-            found = sources.find_source(session, source)
+            found = sources.find_subscription(session, current_profile_id(session), source)
 
             def write() -> object:
                 return sources.change_status(
-                    session, found, SourceStatus(status), actor=actor, reason=reason
+                    session, found, SubscriptionStatus(status), actor=actor, reason=reason
                 )
 
             if identity.proposes:
@@ -113,14 +116,14 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
     def rename_source(
         source: SourceRef, name: Annotated[str, Field(min_length=1, max_length=200)]
     ) -> models.SourceItem | models.ProposalItem:
-        """Give a source another name, unique ignoring case."""
+        """Give a source another name, unique ignoring case; the same in every profile."""
         identity = require_change()
         actor = identity.actor
         with sessions.begin() as session, service_errors():
-            found = sources.find_source(session, source)
+            found = sources.find_subscription(session, current_profile_id(session), source)
 
             def write() -> object:
-                return sources.rename_source(session, found, name, actor=actor)
+                return sources.rename_source(session, found.source, name, actor=actor)
 
             if identity.proposes:
                 return _proposal(session, write)
@@ -136,7 +139,7 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
         identity = require_change()
         actor = identity.actor
         with sessions.begin() as session, service_errors():
-            found = sources.find_source(session, source)
+            found = sources.find_subscription(session, current_profile_id(session), source)
 
             def write() -> object:
                 return sources.set_note(session, found, note, actor=actor)
@@ -243,6 +246,8 @@ def _proposal(session: Session, write: Callable[[], object]) -> models.ProposalI
     return models.ProposalItem(change_id=change.id, action=change.action)
 
 
-def _out(session: Session, source: Source) -> models.SourceItem:
-    stats = sources.recent_stats(session, datetime.now(UTC), [source.id])
-    return models.SourceItem.of(source, stats.get(source.id))
+def _out(session: Session, subscription: Subscription) -> models.SourceItem:
+    stats = sources.recent_stats(
+        session, subscription.profile_id, datetime.now(UTC), [subscription.source_id]
+    )
+    return models.SourceItem.of(subscription, stats.get(subscription.source_id))

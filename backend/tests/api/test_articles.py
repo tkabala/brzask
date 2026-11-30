@@ -25,7 +25,7 @@ PROBLEM = "application/problem+json"
 def with_brief(
     session: Session, article: Article, basis: BriefBasis = BriefBasis.FULL_TEXT
 ) -> None:
-    BriefRepository(session).save(article.id, BRIEF, basis, "test/model")
+    BriefRepository(session, "en").save(article.id, BRIEF, basis, "test/model")
     session.commit()
 
 

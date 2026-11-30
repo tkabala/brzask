@@ -53,7 +53,7 @@ def search(
     """
     embedder = clients.embedder(active_model(session, get_settings().embedding.model))
     hits = search_articles(session, profile.id, embedder, q, limit)
-    briefed = digests.briefed(session, [h.article for h in hits])
+    briefed = digests.briefed(session, profile.id, [h.article for h in hits])
     return SearchResults(
         model=embedder.model,
         items=[

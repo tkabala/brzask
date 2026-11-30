@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from brzask.repositories import BriefRepository, ProfileArticleRepository
 from brzask.services.errors import NotFoundError, ServiceError
+from brzask.services.profiles import brief_language
 
 
 def article_link(session: Session, profile_id: int, article_id: int) -> str:
@@ -37,7 +38,7 @@ def open_brief(session: Session, profile_id: int, article_id: int, now: datetime
     NotFoundError when there is no such article or it has no brief, e.g. a
     page that still thinks it has one; nothing is recorded then.
     """
-    if BriefRepository(session).get(article_id) is None:
+    if BriefRepository(session, brief_language(session, profile_id)).get(article_id) is None:
         raise NotFoundError(f"article {article_id} has no brief")
     if not ProfileArticleRepository(session, profile_id).record_brief_open(article_id, now):
         raise NotFoundError(f"no article {article_id}")

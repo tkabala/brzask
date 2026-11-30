@@ -1,19 +1,28 @@
-"""Sources: the feeds read every day, the ones proposed, and their health."""
+"""A profile's sources: the feeds it reads every day, the ones proposed, and their health."""
 
 import time
 from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
 from brzask.api import problems
-from brzask.api.auth import Actor
+from brzask.api.auth import Actor, Identity
 from brzask.api.deps import NO_NUL, Clients, DbSession, Id, Sessions
 from brzask.api.pagination import DEFAULT_LIMIT, CursorParam, Limit, Page, decode_cursor, page
+from brzask.api.problems import ProblemError
+from brzask.api.profiles import CurrentProfile
 from brzask.clients.feed_finder import with_scheme
-from brzask.db.models import Source, SourceKind, SourceOrigin, SourceStatus
+from brzask.db.models import (
+    SourceKind,
+    SourceOrigin,
+    SourceStatus,
+    Subscription,
+    SubscriptionStatus,
+    UserRole,
+)
 from brzask.repositories.sources import SourceStats
 from brzask.services import opml, sources
 from brzask.services.refs import as_id
@@ -49,7 +58,10 @@ class SourceOut(BaseModel):
     url: str = Field(description="Feed URL.")
     site_url: str | None
     kind: SourceKind
-    status: SourceStatus
+    status: SourceStatus = Field(
+        description="dead when the feed no longer works (for every profile), "
+        "else what this profile does with it."
+    )
     origin: SourceOrigin
     origin_detail: str | None = Field(description="What proposed it, e.g. a search adapter.")
     note: str | None = Field(description="Why it has its status, e.g. a judge's verdict.")
@@ -58,18 +70,21 @@ class SourceOut(BaseModel):
     activity: SourceActivity
 
     @classmethod
-    def of(cls, source: Source, stats: SourceStats | None) -> "SourceOut":
+    def of(cls, subscription: Subscription, stats: SourceStats | None) -> "SourceOut":
+        source = subscription.source
         return cls(
             id=source.id,
             name=source.name,
             url=source.url,
             site_url=source.site_url,
             kind=source.kind,
-            status=source.status,
-            origin=source.origin,
-            origin_detail=source.origin_detail,
-            note=source.note,
-            created_at=source.created_at,
+            status=subscription.view_status,
+            origin=subscription.origin,
+            origin_detail=subscription.origin_detail,
+            note=subscription.note
+            if subscription.view_status is not SourceStatus.DEAD
+            else source.health_note,
+            created_at=subscription.created_at,
             health=SourceHealth(
                 fetched_at=source.fetched_at,
                 failing_since=source.failing_since,
@@ -108,7 +123,13 @@ Decision = Literal[SourceStatus.ACTIVE, SourceStatus.MUTED, SourceStatus.REJECTE
 class SourceChange(BaseModel):
     """Fields to change; the ones left out (or null) stay as they are."""
 
-    name: str | None = Field(None, min_length=1, max_length=200, pattern=NO_NUL)
+    name: str | None = Field(
+        None,
+        min_length=1,
+        max_length=200,
+        pattern=NO_NUL,
+        description="The feed's name, the same in every profile; only an admin renames.",
+    )
     status: Decision | None = Field(
         None,
         description="active reads it (also approves a pending one), muted stops reading it, "
@@ -130,13 +151,15 @@ def _parse_key(values: list[str]) -> tuple[str, int]:
     return name, parsed
 
 
-def _key(source: Source) -> list[str]:
-    return [source.name, str(source.id)]
+def _key(subscription: Subscription) -> list[str]:
+    return [subscription.source.name, str(subscription.source_id)]
 
 
-def _out(session: DbSession, source: Source) -> SourceOut:
-    stats = sources.recent_stats(session, datetime.now(UTC), [source.id])
-    return SourceOut.of(source, stats.get(source.id))
+def _out(session: DbSession, subscription: Subscription) -> SourceOut:
+    stats = sources.recent_stats(
+        session, subscription.profile_id, datetime.now(UTC), [subscription.source_id]
+    )
+    return SourceOut.of(subscription, stats.get(subscription.source_id))
 
 
 @router.get(
@@ -146,6 +169,7 @@ def _out(session: DbSession, source: Source) -> SourceOut:
 )
 def list_sources(
     session: DbSession,
+    profile: CurrentProfile,
     status: Annotated[
         list[SourceStatus] | None,
         Query(description="Only sources with one of these statuses, e.g. pending ones."),
@@ -155,11 +179,13 @@ def list_sources(
 ) -> Page[SourceOut]:
     """By name, with fetch health and what each published in the last 30 days."""
     after = decode_cursor(cursor, _parse_key)
-    rows = sources.page_sources(session, limit + 1, status or (), after)
+    rows = sources.page_sources(session, profile.id, limit + 1, status or (), after)
     items, next_cursor = page(rows, limit, _key)
-    stats = sources.recent_stats(session, datetime.now(UTC), [source.id for source in items])
+    stats = sources.recent_stats(
+        session, profile.id, datetime.now(UTC), [sub.source_id for sub in items]
+    )
     return Page(
-        items=[SourceOut.of(source, stats.get(source.id)) for source in items],
+        items=[SourceOut.of(sub, stats.get(sub.source_id)) for sub in items],
         next_cursor=next_cursor,
     )
 
@@ -184,15 +210,15 @@ IMPORT_BUDGET_SECONDS = 45
 )
 def export_sources(
     session: DbSession,
+    profile: CurrentProfile,
     status: Annotated[
         list[SourceStatus] | None,
         Query(description="Sources with one of these statuses; active ones by default."),
     ] = None,
 ) -> Response:
     """For a feed reader, or to move the sources to another brzask."""
-    data = opml.render_opml(
-        sources.list_sources(session, *(status or [SourceStatus.ACTIVE])), datetime.now(UTC)
-    )
+    chosen = sources.list_sources(session, profile.id, *(status or [SourceStatus.ACTIVE]))
+    data = opml.render_opml([sub.source for sub in chosen], datetime.now(UTC))
     return Response(
         data,
         media_type=OPML_TYPE,
@@ -245,7 +271,11 @@ class OpmlReport(BaseModel):
     responses=problems.responses(HTTPStatus.BAD_REQUEST),
 )
 def import_sources(
-    sessions: Sessions, clients: Clients, actor: Actor, upload: OpmlImport
+    sessions: Sessions,
+    clients: Clients,
+    profile: CurrentProfile,
+    actor: Actor,
+    upload: OpmlImport,
 ) -> OpmlReport:
     """Every feed is checked first, its site's page when the feed URL fails.
 
@@ -259,6 +289,7 @@ def import_sources(
             sessions,
             finder,
             outlines,
+            profile_id=profile.id,
             actor=actor,
             active=upload.active,
             deadline=time.monotonic() + IMPORT_BUDGET_SECONDS,
@@ -278,8 +309,8 @@ def import_sources(
     summary="Get a source",
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def get_source(session: DbSession, source_id: Id) -> SourceOut:
-    return _out(session, sources.get_source(session, source_id))
+def get_source(session: DbSession, profile: CurrentProfile, source_id: Id) -> SourceOut:
+    return _out(session, sources.get_subscription(session, profile.id, source_id))
 
 
 @router.post(
@@ -288,43 +319,65 @@ def get_source(session: DbSession, source_id: Id) -> SourceOut:
     status_code=status.HTTP_201_CREATED,
     responses=problems.responses(HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
-def add_source(sessions: Sessions, clients: Clients, actor: Actor, new: NewSource) -> SourceOut:
+def add_source(
+    sessions: Sessions, clients: Clients, profile: CurrentProfile, actor: Actor, new: NewSource
+) -> SourceOut:
     """Looks up the feed of the page, then reads it from the next digest on.
 
-    404 when the page has no RSS or Atom feed, 409 when it is already a source
-    (whatever its status: enable a muted or rejected one instead).
+    A feed another profile reads already is subscribed to as it is. 404 when
+    the page has no RSS or Atom feed, 409 when it is already one of this
+    profile's sources (whatever its status: enable a muted or rejected one
+    instead).
     """
     with sessions.begin() as session:
         # Before any request to the site, as the finder will read the URL.
-        sources.ensure_unknown(session, with_scheme(new.url))
+        sources.ensure_unknown(session, profile.id, with_scheme(new.url))
     # No transaction is held while the site answers.
     with clients.feed_finder() as finder:
         found = sources.find_feed(finder, new.url)
     with sessions.begin() as session:
-        source = sources.add_source(
+        subscription = sources.add_source(
             session,
+            profile.id,
             found.url,
             actor=actor,
             name=new.name,
             title=found.title,
             site_url=found.site_url,
         )
-        return _out(session, source)
+        return _out(session, subscription)
 
 
 @router.patch(
     "/{source_id:int}",
     summary="Rename a source or change its status",
-    responses=problems.responses(HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
+    responses=problems.responses(
+        HTTPStatus.BAD_REQUEST, HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT
+    ),
 )
 def change_source(
-    session: DbSession, actor: Actor, source_id: Id, change: SourceChange
+    request: Request,
+    session: DbSession,
+    profile: CurrentProfile,
+    actor: Actor,
+    source_id: Id,
+    change: SourceChange,
 ) -> SourceOut:
     """Sources are never deleted: a muted or rejected one keeps its history and
-    is not proposed again."""
-    source = sources.get_source(session, source_id)
+    is not proposed again. Enabling a dead feed fetches it again, for every
+    profile. 403 when someone other than an admin renames."""
+    subscription = sources.get_subscription(session, profile.id, source_id)
     if change.name is not None:
-        sources.rename_source(session, source, change.name, actor=actor)
+        identity: Identity = request.state.identity
+        if identity.role is not UserRole.ADMIN:
+            raise ProblemError(HTTPStatus.FORBIDDEN, "Only an admin renames a shared source.")
+        sources.rename_source(session, subscription.source, change.name, actor=actor)
     if change.status is not None:
-        sources.change_status(session, source, change.status, actor=actor, reason=change.reason)
-    return _out(session, source)
+        sources.change_status(
+            session,
+            subscription,
+            SubscriptionStatus(change.status.value),
+            actor=actor,
+            reason=change.reason,
+        )
+    return _out(session, subscription)

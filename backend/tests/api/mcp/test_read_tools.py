@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from brzask.db.models import RunKind, SourceStatus
+from brzask.services.profiles import default_profile
 from brzask.services.sources import mute_source
 from tests.api.mcp.conftest import Connect, data, error_text
 from tests.factories import TEST_MODEL, Factories, unit_vector
@@ -113,7 +114,9 @@ async def test_list_and_get_sources(
 ) -> None:
     blog = make.source("Blog")
     make.source("Pending one", status=SourceStatus.PENDING)
-    mute_source(session, str(blog.id), actor="test", reason="never opened")
+    mute_source(
+        session, default_profile(session).id, str(blog.id), actor="test", reason="never opened"
+    )
 
     async with connect(read_token) as client:
         pending = data(await client.call_tool("list_sources", {"status": ["pending"]}))
@@ -251,7 +254,9 @@ async def test_list_changes(
     connect: Connect, read_token: str, make: Factories, session: Session
 ) -> None:
     blog = make.source("Blog")
-    mute_source(session, str(blog.id), actor="test", reason="never opened")
+    mute_source(
+        session, default_profile(session).id, str(blog.id), actor="test", reason="never opened"
+    )
 
     async with connect(read_token) as client:
         found = data(await client.call_tool("list_changes", {"entity": f"source:{blog.id}"}))

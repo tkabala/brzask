@@ -13,7 +13,7 @@ from brzask.clients.judge import JudgeError, Judgement, ScoreAnswer, Text
 from brzask.clients.usage import CallUsage, UsageMeter
 from brzask.clients.web_search import SearchResult, WebSearchError
 from brzask.config.settings import BudgetSettings
-from brzask.db.models import Source, SourceOrigin, SourceStatus
+from brzask.db.models import Source, SourceOrigin, SourceStatus, Subscription, SubscriptionStatus
 from brzask.repositories import ChangeRepository
 from brzask.services import discovery
 from brzask.services.discovery import (
@@ -35,7 +35,7 @@ from brzask.services.discovery import (
     unique_sites,
 )
 from brzask.services.runs import SkipRunError
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 from tests.services.digest.fakes import NOW, context
 
 DAY = timedelta(days=1)
@@ -154,16 +154,16 @@ def test_a_feed_that_dates_nothing_has_unknown_activity_and_an_empty_one_none() 
 @pytest.mark.parametrize(
     ("fit", "substance", "status"),
     [
-        (3, 2, SourceStatus.ACTIVE),
-        (2, 1.5, SourceStatus.ACTIVE),
-        (1.99, 2, SourceStatus.PENDING),
-        (3, 1.49, SourceStatus.PENDING),
-        (3, 0, SourceStatus.PENDING),  # relevant, but a person decides about the noise
-        (1, 0, SourceStatus.PENDING),
-        (0.99, 2, SourceStatus.REJECTED),
+        (3, 2, SubscriptionStatus.ACTIVE),
+        (2, 1.5, SubscriptionStatus.ACTIVE),
+        (1.99, 2, SubscriptionStatus.PENDING),
+        (3, 1.49, SubscriptionStatus.PENDING),
+        (3, 0, SubscriptionStatus.PENDING),  # relevant, but a person decides about the noise
+        (1, 0, SubscriptionStatus.PENDING),
+        (0.99, 2, SubscriptionStatus.REJECTED),
     ],
 )
-def test_status_for_scores(fit: float, substance: float, status: SourceStatus) -> None:
+def test_status_for_scores(fit: float, substance: float, status: SubscriptionStatus) -> None:
     assert status_for(fit, substance) is status
 
 
@@ -201,11 +201,11 @@ def test_a_verdict_names_the_scores_and_a_failed_judge_leaves_the_feed_pending()
     unjudged = judge_feed(candidate, FakeJudge({}), [])
 
     assert (verdict.status, verdict.scores, verdict.reason) == (
-        SourceStatus.ACTIVE,
+        SubscriptionStatus.ACTIVE,
         {"interest_fit": 2.5, "substance": 1.75},
         "interest fit 2.5/3, substance 1.75/2",
     )
-    assert (unjudged.status, unjudged.scores) == (SourceStatus.PENDING, None)
+    assert (unjudged.status, unjudged.scores) == (SubscriptionStatus.PENDING, None)
 
 
 def linked(*links: str) -> tuple[FeedEntry, ...]:
@@ -444,17 +444,29 @@ def test_discovery_stores_each_verdict(
 
     assert len(search.queries) == 2
     great = stored(session, "https://great.example/feed")
-    assert (great.status, great.origin, great.origin_detail) == (
+    great_sub = subscription_of(session, great)
+    assert (great_sub.view_status, great_sub.origin, great_sub.origin_detail) == (
         SourceStatus.ACTIVE,
         SourceOrigin.DISCOVERY,
         "llm-online: Rust",
     )
-    assert great.note == "discovery judge: interest fit 2.5/3, substance 2/2"
-    assert stored(session, "https://meh.example/feed").status is SourceStatus.PENDING
-    assert stored(session, "https://spam.example/feed").status is SourceStatus.REJECTED
+    assert (
+        subscription_of(session, great).note == "discovery judge: interest fit 2.5/3, substance 2/2"
+    )
+    assert (
+        subscription_of(session, stored(session, "https://meh.example/feed")).view_status
+        is SourceStatus.PENDING
+    )
+    assert (
+        subscription_of(session, stored(session, "https://spam.example/feed")).view_status
+        is SourceStatus.REJECTED
+    )
     unjudged = stored(session, "https://unjudged.example/feed")
-    assert unjudged.status is SourceStatus.PENDING
-    assert unjudged.note == "discovery judge: no usable verdict from the judge"
+    assert subscription_of(session, unjudged).view_status is SourceStatus.PENDING
+    assert (
+        subscription_of(session, unjudged).note
+        == "discovery judge: no usable verdict from the judge"
+    )
     assert session.scalars(select(Source).where(Source.url.like("%stale%"))).all() == []
     assert "Knitting" not in search.queries[0] + search.queries[1]
     assert run.stats["proposed"] == 7
@@ -495,8 +507,11 @@ def test_copies_of_known_sources_are_rejected_without_the_judge(
     discover_sources(run, search, finder, judge)
 
     alias = stored(session, "https://alias.example/feed")
-    assert alias.status is SourceStatus.REJECTED
-    assert alias.note == f"discovery: same items as source {blog.id} (Known Blog)"
+    assert subscription_of(session, alias).view_status is SourceStatus.REJECTED
+    assert (
+        subscription_of(session, alias).note
+        == f"discovery: same items as source {blog.id} (Known Blog)"
+    )
     assert "https://alias.example/feed" not in [state["feed"]["url"] for state in judge.states]
     assert session.scalars(select(Source).where(Source.url.like("%someone%"))).all() == []
     assert run.stats["duplicates"] == [
@@ -520,7 +535,10 @@ def test_a_failed_search_skips_only_its_interest(
     discover_sources(run, search, finder, FakeJudge(SCORES))
 
     assert run.stats["failed_searches"] == ["Postgres"]
-    assert stored(session, "https://great.example/feed").status is SourceStatus.ACTIVE
+    assert (
+        subscription_of(session, stored(session, "https://great.example/feed")).view_status
+        is SourceStatus.ACTIVE
+    )
 
 
 def test_a_judge_that_answers_nothing_fails_the_run_and_stores_nothing(
@@ -532,7 +550,10 @@ def test_a_judge_that_answers_nothing_fails_the_run_and_stores_nothing(
         discover_sources(context(sessions), search, finder, FakeJudge({}))
 
     assert (
-        session.scalars(select(Source).where(Source.origin == SourceOrigin.DISCOVERY)).all() == []
+        session.scalars(
+            select(Subscription).where(Subscription.origin == SourceOrigin.DISCOVERY)
+        ).all()
+        == []
     )
 
 
@@ -548,7 +569,10 @@ def test_a_dry_run_judges_but_stores_nothing(
     assert judge.states
     assert [entry["url"] for entry in run.stats["active"]] == ["https://great.example/feed"]
     assert (
-        session.scalars(select(Source).where(Source.origin == SourceOrigin.DISCOVERY)).all() == []
+        session.scalars(
+            select(Subscription).where(Subscription.origin == SourceOrigin.DISCOVERY)
+        ).all()
+        == []
     )
 
 

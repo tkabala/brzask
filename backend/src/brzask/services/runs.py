@@ -78,6 +78,13 @@ class RunContext:
 Pipeline = Callable[[RunContext], None]
 
 
+def require_profile(context: RunContext) -> int:
+    """The profile a pipeline step works in; only per-profile steps call this."""
+    if context.profile_id is None:
+        raise RuntimeError("this step runs for one profile, and none was given")
+    return context.profile_id
+
+
 class _Default(Enum):
     FROM_SETTINGS = "from settings"
 

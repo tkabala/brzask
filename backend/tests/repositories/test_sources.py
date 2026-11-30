@@ -4,10 +4,10 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from brzask.db.models import ArticleState, SourceKind, SourceOrigin, SourceStatus
+from brzask.db.models import ArticleState, SourceHealth, SourceKind, SourceStatus
 from brzask.repositories import SourceRepository
 from brzask.services.profiles import default_profile
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 
 NOW = datetime(2026, 10, 18, 7, tzinfo=UTC)
 
@@ -18,10 +18,7 @@ def test_add_returns_the_new_source(session: Session) -> None:
     source = sources.add(
         name="Example",
         url="https://example.com/feed.xml",
-        status=SourceStatus.PENDING,
-        origin=SourceOrigin.DISCOVERY,
         kind=SourceKind.RELEASE,
-        origin_detail="interest:Rust",
     )
 
     assert source is not None
@@ -51,8 +48,6 @@ def test_add_skips_a_known_url_even_when_rejected(session: Session, make: Factor
     again = SourceRepository(session).add(
         name="Other name",
         url="https://example.com/feed.xml",
-        status=SourceStatus.PENDING,
-        origin=SourceOrigin.VISITED,
     )
 
     assert again is None
@@ -64,23 +59,21 @@ def test_add_skips_a_name_taken_ignoring_case(session: Session, make: Factories)
     again = SourceRepository(session).add(
         name="hacker news",
         url="https://other.example/feed.xml",
-        status=SourceStatus.PENDING,
-        origin=SourceOrigin.VISITED,
     )
 
     assert again is None
 
 
-def test_find_filters_by_status_and_sorts_by_name(session: Session, make: Factories) -> None:
+def test_find_filters_by_health_and_sorts_by_name(session: Session, make: Factories) -> None:
     make.source("b")
     make.source("a")
-    make.source("c", status=SourceStatus.MUTED)
+    make.source("c", status=SourceStatus.DEAD)
     make.source("d", status=SourceStatus.PENDING)
     sources = SourceRepository(session)
 
     assert [s.name for s in sources.find()] == ["a", "b", "c", "d"]
-    assert [s.name for s in sources.find(SourceStatus.ACTIVE)] == ["a", "b"]
-    assert [s.name for s in sources.find(SourceStatus.MUTED, SourceStatus.PENDING)] == ["c", "d"]
+    assert [s.name for s in sources.find(SourceHealth.ACTIVE)] == ["a", "b", "d"]
+    assert [s.name for s in sources.find(SourceHealth.DEAD)] == ["c"]
 
 
 def test_get_by_name_ignores_case(session: Session, make: Factories) -> None:
@@ -103,19 +96,21 @@ def test_count_by_status(session: Session, make: Factories) -> None:
     make.source()
     make.source(status=SourceStatus.PENDING)
 
+    make.source(status=SourceStatus.DEAD)
+
     counts = SourceRepository(session).count_by_status()
 
-    assert counts == {SourceStatus.ACTIVE: 2, SourceStatus.PENDING: 1}
+    assert counts == {SourceHealth.ACTIVE: 3, SourceHealth.DEAD: 1}
 
 
-def test_set_status_stores_the_reason(session: Session, make: Factories) -> None:
+def test_set_health_stores_the_reason(session: Session, make: Factories) -> None:
     source = make.source()
 
-    SourceRepository(session).set_status(source, SourceStatus.MUTED, "30 articles, none opened")
+    SourceRepository(session).set_health(source, SourceHealth.DEAD, "404 for two weeks")
     session.expire_all()
 
-    assert source.status is SourceStatus.MUTED
-    assert source.note == "30 articles, none opened"
+    assert subscription_of(session, source).view_status is SourceStatus.DEAD
+    assert source.health_note == "404 for two weeks"
 
 
 def test_set_fetch_validators(session: Session, make: Factories) -> None:

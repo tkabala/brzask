@@ -51,7 +51,7 @@ def test_wrong_method_lists_every_method_of_the_path(client: TestClient) -> None
 
 
 def test_a_fixed_path_is_not_taken_for_a_parameter(client: TestClient) -> None:
-    response = client.patch("/api/v1/sources/opml", json={})
+    response = client.patch("/api/v1/profiles/main/sources/opml", json={})
 
     # Not PATCH /sources/{source_id} with "opml" as the ID.
     assert response.status_code == 405

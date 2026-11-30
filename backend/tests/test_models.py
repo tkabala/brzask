@@ -2,7 +2,7 @@ from sqlalchemy.dialects.postgresql.base import PGDialect
 from sqlalchemy.schema import CreateTable
 
 from brzask.db.base import Base
-from brzask.db.models import EMBEDDING_DIMENSIONS, Article, Source, SourceStatus
+from brzask.db.models import EMBEDDING_DIMENSIONS, Article, Source, SourceHealth
 
 # SQLAlchemy's dialect constructors are not annotated.
 POSTGRES = PGDialect()  # type: ignore[no-untyped-call]
@@ -33,6 +33,7 @@ def test_all_tables_are_registered() -> None:
         "change_log",
         "api_tokens",
         "login_sessions",
+        "subscriptions",
     }
 
 
@@ -56,8 +57,8 @@ def test_statuses_are_text_with_check_constraints() -> None:
     sql = ddl("sources")
 
     assert "status VARCHAR" in sql or "status TEXT" in sql
-    assert "CONSTRAINT ck_sources_source_status CHECK" in sql
-    for status in SourceStatus:
+    assert "CONSTRAINT ck_sources_source_health CHECK" in sql
+    for status in SourceHealth:
         assert f"'{status.value}'" in sql
 
 

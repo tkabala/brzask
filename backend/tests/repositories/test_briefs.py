@@ -27,7 +27,7 @@ def with_content(make: Factories, day: date | None, position: int | None = None)
 
 def test_save_and_get(session: Session, make: Factories) -> None:
     article_id = with_content(make, DAY)
-    repository = BriefRepository(session)
+    repository = BriefRepository(session, "en")
 
     repository.save(article_id, BRIEF, BriefBasis.TRANSCRIPT, "test/model")
 
@@ -44,12 +44,12 @@ def test_save_and_get(session: Session, make: Factories) -> None:
 
 
 def test_get_without_a_brief(session: Session, make: Factories) -> None:
-    assert BriefRepository(session).get(make.article().id) is None
+    assert BriefRepository(session, "en").get(make.article().id) is None
 
 
 def test_a_second_save_keeps_the_first_brief(session: Session, make: Factories) -> None:
     article_id = with_content(make, DAY)
-    repository = BriefRepository(session)
+    repository = BriefRepository(session, "en")
 
     repository.save(article_id, BRIEF, BriefBasis.FULL_TEXT, "first/model")
     repository.save(article_id, Brief("Other.", ["x"] * 3, [], []), BriefBasis.PARTIAL, "other")
@@ -70,7 +70,7 @@ def test_missing_lists_recent_digest_articles_with_content_and_no_brief(
     with_content(make, date(2026, 11, 14))  # before `since`
     with_content(make, None)  # never in a digest
     make.article(digest_date=DAY, digest_position=4)  # no content
-    repository = BriefRepository(session)
+    repository = BriefRepository(session, "en")
     repository.save(briefed, BRIEF, BriefBasis.FULL_TEXT, "test/model")
 
     missing = repository.missing(
@@ -85,7 +85,7 @@ def test_missing_stops_at_until(session: Session, make: Factories) -> None:
     yesterday = with_content(make, date(2026, 11, 15))
     with_content(make, DAY)  # after `until`
 
-    missing = BriefRepository(session).missing(
+    missing = BriefRepository(session, "en").missing(
         since=date(2026, 11, 15), until=date(2026, 11, 15), profile_id=default_profile(session).id
     )
 
@@ -95,7 +95,7 @@ def test_missing_stops_at_until(session: Session, make: Factories) -> None:
 def test_ids_with_brief(session: Session, make: Factories) -> None:
     briefed = with_content(make, DAY)
     other = with_content(make, DAY)
-    repository = BriefRepository(session)
+    repository = BriefRepository(session, "en")
     repository.save(briefed, BRIEF, BriefBasis.FULL_TEXT, "test/model")
 
     assert repository.ids_with_brief([briefed, other, 999_999]) == {briefed}
@@ -104,7 +104,7 @@ def test_ids_with_brief(session: Session, make: Factories) -> None:
 
 def test_deleting_the_article_deletes_its_brief(session: Session, make: Factories) -> None:
     article_id = with_content(make, DAY)
-    repository = BriefRepository(session)
+    repository = BriefRepository(session, "en")
     repository.save(article_id, BRIEF, BriefBasis.FULL_TEXT, "test/model")
 
     session.execute(delete(Article).where(Article.id == article_id))

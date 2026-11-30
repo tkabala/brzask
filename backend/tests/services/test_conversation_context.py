@@ -161,6 +161,7 @@ def render(**changes: Any) -> str:
         "article": article,
         "content": ArticleContent(text="ARTICLE TEXT", kind=ContentKind.PAGE),
         "brief": ArticleBrief(
+            language="en",
             gist="BRIEF GIST",
             points=["BRIEF POINT"],
             caveats=["BRIEF CAVEAT"],

@@ -278,6 +278,7 @@ def test_question_counts_on_the_brief_and_the_deep_dive(
     article = readable(session, make)
     session.add(
         ArticleBrief(
+            language="en",
             article_id=article.id,
             gist="G.",
             points=["a", "b", "c"],

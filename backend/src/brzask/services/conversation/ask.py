@@ -37,6 +37,7 @@ from brzask.services.conversation.answer import Answer, AnswerError, parse_answe
 from brzask.services.digest.ranking import ChatModel, interest_context
 from brzask.services.digests import get_article
 from brzask.services.errors import ConflictError, NotFoundError
+from brzask.services.profiles import brief_language
 
 log = get_logger(__name__)
 
@@ -207,7 +208,7 @@ def material(
     prompt = context.prompt(
         article,
         content,
-        BriefRepository(session).get(article.id),
+        BriefRepository(session, brief_language(session, conversation.profile_id)).get(article.id),
         list(
             reversed(DeepDiveRepository(session, conversation.profile_id).for_article(article.id))
         ),

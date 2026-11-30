@@ -4,6 +4,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from functools import lru_cache
+from typing import Annotated
 
 import typer
 from pydantic import ValidationError
@@ -113,3 +114,15 @@ def table(headers: Sequence[str], rows: Sequence[Sequence[object]], *, err: bool
             "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip(),
             err=err,
         )
+
+
+# `--profile` of the commands that act in one profile.
+ProfileOption = Annotated[
+    str | None,
+    typer.Option(
+        "--profile",
+        "-p",
+        help="The profile, as <user>/<slug> (or a slug of the first admin); "
+        "default: the first admin's first profile.",
+    ),
+]

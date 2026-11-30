@@ -35,6 +35,7 @@ from brzask.services.digest.extraction import TextExtractor
 from brzask.services.digest.ranking import ChatModel, interest_context
 from brzask.services.embeddings import active_model
 from brzask.services.errors import ServiceError
+from brzask.services.profiles import brief_language
 from brzask.services.runs import Pipeline, RunContext, SkipRunError
 from brzask.services.search import QueryEmbedder
 
@@ -96,7 +97,7 @@ def _write(context: RunContext, clients: DeepDiveClients, dive_id: int) -> None:
         content = ContentRepository(session).get(article.id)
         if content is None:
             raise ServiceError("the article has no stored text to go deeper from")
-        brief = BriefRepository(session).get(article.id)
+        brief = BriefRepository(session, brief_language(session, profile_id)).get(article.id)
         interests = interest_context(session, profile_id)
 
     with context.stage("plan"):

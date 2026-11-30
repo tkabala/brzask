@@ -30,7 +30,11 @@ from brzask.db.models import (
     RunKind,
     Setting,
     Source,
+    SourceHealth,
+    SourceOrigin,
     SourceStatus,
+    Subscription,
+    SubscriptionStatus,
     TokenScope,
     User,
     UserRole,
@@ -94,6 +98,7 @@ def fill_every_table(session: Session, make: Factories) -> None:
             ),
             ArticleContent(article_id=picked.id, text="The whole text.", kind=ContentKind.PAGE),
             ArticleBrief(
+                language="en",
                 article_id=picked.id,
                 gist="The gist.",
                 points=["one", "two", "three"],
@@ -398,7 +403,7 @@ def test_an_older_archive_without_a_column_gets_its_default(
             del line["row"]["kind"]
             del line["row"]["fetch_failures"]
     next(line for line in lines if line.get("table") == "sources")["row"].pop(
-        "note"
+        "health_note"
     )  # rows of one table need not share their columns
     clear(session)
 
@@ -522,13 +527,48 @@ _READER_KEYS = (
 )
 
 
+def as_stage_2(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A current archive (one profile subscribed) as an archive from before subscriptions.
+
+    The reader's status, origin and note sit on the source rows, a dead feed's
+    note too, and briefs name no language.
+    """
+    header, *rows, trailer = lines
+    by_source = {
+        line["row"]["source_id"]: line["row"] for line in rows if line["table"] == "subscriptions"
+    }
+    old: list[dict[str, Any]] = []
+    for line in rows:
+        table, row = line["table"], line["row"]
+        if table == "subscriptions":
+            continue
+        if table == "sources":
+            sub = by_source.get(row["id"], {})
+            dead = row["status"] == "dead"
+            row.update(
+                status="dead" if dead else sub.get("status", "active"),
+                origin=sub.get("origin", "manual"),
+                origin_detail=sub.get("origin_detail"),
+                note=row["health_note"] if dead else sub.get("note"),
+            )
+            del row["health_note"], row["added_by"]
+        if table == "article_briefs":
+            del row["language"]
+        if table == "runs":
+            row.pop("profile_id", None)
+        old.append(line)
+    counts = dict(trailer["end"]["counts"])
+    counts.pop("subscriptions", None)
+    return [{**header, "revision": "ef8ab28d56f3"}, *old, {"end": {"counts": counts}}]
+
+
 def as_stage_1(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A current archive (one profile per user) as an archive from before profiles.
 
     Per-reader columns sit on the article rows, nothing names a profile, and the
     users come after the change log, as that schema ordered its tables.
     """
-    header, *rows, trailer = lines
+    header, *rows, trailer = as_stage_2(lines)
     by_article = {
         line["row"]["article_id"]: line["row"]
         for line in rows
@@ -556,6 +596,33 @@ def as_stage_1(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
         *tokens,
         {"end": {"counts": counts}},
     ]
+
+
+def test_a_stage_2_archive_moves_source_status_to_subscriptions(
+    session: Session, sessions: sessionmaker[Session], make: Factories
+) -> None:
+    make.source("Quiet", status=SourceStatus.MUTED, note="too loud", origin=SourceOrigin.OPML)
+    make.source("Gone", status=SourceStatus.DEAD, note="404 for weeks")
+    lines = as_stage_2(export_lines(session))
+    clear(session)
+    make.user("owner")
+
+    import_archive(sessions, io.BytesIO(lines_to_archive(lines)))
+
+    session.expire_all()
+    subs = {s.source.name: s for s in session.scalars(select(Subscription))}
+    assert (subs["Quiet"].status, subs["Quiet"].note, subs["Quiet"].origin) == (
+        SubscriptionStatus.MUTED,
+        "too loud",
+        SourceOrigin.OPML,
+    )
+    gone = subs["Gone"]
+    assert (gone.status, gone.source.status, gone.source.health_note) == (
+        SubscriptionStatus.ACTIVE,
+        SourceHealth.DEAD,
+        "404 for weeks",
+    )
+    assert {s.profile_id for s in subs.values()} == {make.default_profile().id}
 
 
 def test_a_stage_1_archive_puts_reader_state_in_the_default_profile(

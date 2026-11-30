@@ -49,6 +49,7 @@ TABLES: tuple[Table, ...] = tuple(
         "users",
         "profiles",
         "sources",
+        "subscriptions",
         "interests",
         "articles",
         "profile_articles",
@@ -99,6 +100,10 @@ _READER_COLUMNS = (
     "why_it_matters",
     "topic",
 )
+# The first revision with subscriptions. Older archives keep a reader's status,
+# origin and note of a source on the source row, and briefs name no language.
+SUBSCRIPTIONS_REVISION = "6df20a8d8469"
+_SUBSCRIPTION_COLUMNS = ("status", "origin", "origin_detail", "note")
 _OWNED_BY_PROFILE = frozenset({"interests", "deep_dives", "conversations"})
 # Stands in for the archive's first admin until its users are read: an ID that
 # identity columns never hand out.
@@ -264,6 +269,8 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
         _Legacy(session) if not migrations.is_at_or_after(revision, PROFILES_REVISION) else None
     )
     order = [by_name[name] for name in _LEGACY_ORDER] if legacy else list(TABLES)
+    before_subscriptions = not migrations.is_at_or_after(revision, SUBSCRIPTIONS_REVISION)
+    subscriptions = _Subscriptions(session) if before_subscriptions else None
     position = 0
     counts: Counts = dict.fromkeys(by_name, 0)
     batch: list[dict[str, Any]] = []
@@ -274,6 +281,8 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
             session.execute(insert(batch_table), batch)
         if legacy is not None and batch_table is not None and batch_table.name == "articles":
             legacy.flush()  # after their articles
+        if subscriptions is not None and batch_table is not None and batch_table.name == "sources":
+            subscriptions.flush()  # after their sources
         batch.clear()
 
     try:
@@ -292,6 +301,13 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
                 raise ArchiveError(f"line {number}: rows of {table.name} out of order")
             position = order.index(table)
             raw = dict(line["row"])
+            subscription = (
+                {key: raw.pop(key) for key in _SUBSCRIPTION_COLUMNS if key in raw}
+                if subscriptions is not None and table.name == "sources"
+                else None
+            )
+            if subscriptions is not None and table.name == "article_briefs":
+                raw.setdefault("language", _digest_language())
             reader = (
                 {key: raw.pop(key) for key in _READER_COLUMNS if key in raw}
                 if legacy is not None and table.name == "articles"
@@ -316,6 +332,10 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
                 batch_table = table
             batch.append(row)
             counts[table.name] += 1
+            if subscription is not None and subscriptions is not None:
+                # After its source joined the batch: the subscriptions follow its insert.
+                profile_id = legacy.profile_id if legacy is not None else None
+                subscriptions.fill(row, subscription, profile_id)
             if len(batch) >= BATCH:
                 flush()
         else:
@@ -326,12 +346,83 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
             legacy.adopt()
             counts["profiles"] += legacy.profiles
             counts["profile_articles"] += legacy.readers
+        if subscriptions is not None:
+            counts["subscriptions"] += subscriptions.count
         session.flush()
     except DBAPIError as error:
         # The database's own reason, without the statement and its parameters.
         raise ArchiveError(f"the archive does not fit the database: {error.orig}") from error
     _continue_ids(session, counts)
     return counts
+
+
+def _digest_language() -> str:
+    """The language briefs of an archive without languages were written in."""
+    try:
+        from brzask.config import get_settings
+
+        return get_settings().digest.language
+    except Exception:  # settings that do not load leave the default
+        return "en"
+
+
+class _Subscriptions:
+    """Turns the reader's side of source rows from before subscriptions into
+    subscriptions of the first admin's first profile."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        self.table = Base.metadata.tables["subscriptions"]
+        self.pending: list[dict[str, Any]] = []
+        self.count = 0
+
+    def fill(
+        self, row: dict[str, Any], subscription: dict[str, Any], profile_id: int | None
+    ) -> None:
+        status = subscription.get("status") or "active"
+        note = subscription.get("note")
+        if status == "dead":
+            row["status"], row["health_note"] = "dead", note
+            status, note = "active", None
+        else:
+            row["status"] = "active"
+        self.pending.append(
+            {
+                "profile_id": profile_id,
+                "source_id": row["id"],
+                "status": status,
+                "origin": subscription.get("origin") or "manual",
+                "origin_detail": subscription.get("origin_detail"),
+                "note": note,
+                **{key: row[key] for key in ("created_at", "updated_at") if key in row},
+            }
+        )
+
+    def flush(self) -> None:
+        """Insert the subscriptions of the sources inserted so far."""
+        if not self.pending:
+            return
+        default = self._default_profile()
+        for subscription in self.pending:
+            if subscription["profile_id"] is None:
+                subscription["profile_id"] = default
+        self.session.execute(insert(self.table), self.pending)
+        self.count += len(self.pending)
+        self.pending.clear()
+
+    def _default_profile(self) -> int:
+        users = Base.metadata.tables["users"]
+        profiles = Base.metadata.tables["profiles"]
+        found = self.session.scalar(
+            select(profiles.c.id)
+            .join(users, users.c.id == profiles.c.user_id)
+            .where(users.c.role == UserRole.ADMIN.value)
+            .order_by(users.c.id, profiles.c.position, profiles.c.id)
+            .limit(1)
+        )
+        if found is None:
+            raise ArchiveError("the archive has sources but no admin with a profile")
+        return int(found)
 
 
 class _Legacy:

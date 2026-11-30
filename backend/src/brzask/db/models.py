@@ -35,12 +35,30 @@ def _id() -> Mapped[int]:
 # --- Sources ---------------------------------------------------------------------
 
 
-class SourceStatus(StrEnum):
-    ACTIVE = "active"  # fetched every day
+class SourceHealth(StrEnum):
+    """Whether a feed in the catalogue still works; the same for every profile."""
+
+    ACTIVE = "active"  # fetched while a profile subscribes to it
+    DEAD = "dead"  # the feed no longer works
+
+
+class SubscriptionStatus(StrEnum):
+    """What one profile does with a feed of the catalogue."""
+
+    ACTIVE = "active"  # read every day
     PENDING = "pending"  # proposed, waiting for a decision
     REJECTED = "rejected"  # declined; kept so it is not proposed again
     MUTED = "muted"  # switched off, by hand or by the source review
-    DEAD = "dead"  # the feed no longer works
+
+
+class SourceStatus(StrEnum):
+    """A source as one profile sees it: `dead` from the catalogue, else its subscription."""
+
+    ACTIVE = "active"
+    PENDING = "pending"
+    REJECTED = "rejected"
+    MUTED = "muted"
+    DEAD = "dead"
 
 
 class SourceKind(StrEnum):
@@ -67,12 +85,15 @@ class Source(TimestampMixin, Base):
         default=SourceKind.FEED,
         server_default=SourceKind.FEED.value,
     )
-    status: Mapped[SourceStatus] = mapped_column(text_enum(SourceStatus, "source_status"))
-    origin: Mapped[SourceOrigin] = mapped_column(text_enum(SourceOrigin, "source_origin"))
-    origin_detail: Mapped[str | None] = mapped_column(
-        comment="Which discovery adapter or interest proposed the source."
+    status: Mapped[SourceHealth] = mapped_column(
+        text_enum(SourceHealth, "source_health"),
+        default=SourceHealth.ACTIVE,
+        server_default=SourceHealth.ACTIVE.value,
     )
-    note: Mapped[str | None] = mapped_column(comment="Reason for the current status.")
+    health_note: Mapped[str | None] = mapped_column(comment="Why the feed was marked dead.")
+    added_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), comment="The user who put the feed in."
+    )
     etag: Mapped[str | None] = mapped_column(comment="ETag of the last fetch, for conditional GET.")
     last_modified: Mapped[str | None] = mapped_column(
         comment="Last-Modified of the last fetch, for conditional GET."
@@ -106,6 +127,38 @@ class Source(TimestampMixin, Base):
         Index(None, "status"),
         Index("uq_sources_lower_name", func.lower(name), unique=True),
     )
+
+
+class Subscription(TimestampMixin, Base):
+    """One profile's choice about one feed of the catalogue."""
+
+    __tablename__ = "subscriptions"
+
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    source_id: Mapped[int] = mapped_column(
+        ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[SubscriptionStatus] = mapped_column(
+        text_enum(SubscriptionStatus, "subscription_status")
+    )
+    origin: Mapped[SourceOrigin] = mapped_column(text_enum(SourceOrigin, "subscription_origin"))
+    origin_detail: Mapped[str | None] = mapped_column(
+        comment="Which discovery adapter or interest proposed the source."
+    )
+    note: Mapped[str | None] = mapped_column(comment="Reason for the current status.")
+
+    source: Mapped[Source] = relationship(lazy="joined", innerjoin=True)
+
+    __table_args__ = (Index(None, "source_id", "status"),)
+
+    @property
+    def view_status(self) -> SourceStatus:
+        """`dead` when the feed no longer works, else this profile's status."""
+        if self.source.status is SourceHealth.DEAD:
+            return SourceStatus.DEAD
+        return SourceStatus(self.status.value)
 
 
 # --- Interests -------------------------------------------------------------------
@@ -287,6 +340,9 @@ class ArticleBrief(Base):
 
     article_id: Mapped[int] = mapped_column(
         ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True
+    )
+    language: Mapped[str] = mapped_column(
+        primary_key=True, comment="Language of the brief ('en', 'pl')."
     )
     gist: Mapped[str]
     points: Mapped[list[str]] = mapped_column(JSONB)
@@ -508,6 +564,10 @@ class Run(Base):
         server_default=text("'{}'"), comment="Duration of each stage in milliseconds."
     )
     error: Mapped[str | None]
+    profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL"),
+        comment="The only profile of a run started for one; null when it ran for every profile.",
+    )
     started_by: Mapped[str | None] = mapped_column(
         comment="agent:<token name> for a run started over MCP; "
         "empty for the scheduler and the CLI."

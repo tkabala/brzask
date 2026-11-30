@@ -60,6 +60,7 @@ from brzask.services.deep_dive.plan import QUERY_CHARS, Queries, clean_queries
 from brzask.services.digest.extraction import TextExtractor
 from brzask.services.embeddings import active_model
 from brzask.services.errors import ConflictError, NotFoundError
+from brzask.services.profiles import brief_language
 from brzask.services.search import QueryEmbedder
 
 log = get_logger(__name__)
@@ -165,7 +166,7 @@ def _search(
             raise NotFoundError("the article has no stored text")
         earlier = [m for m in repository.messages(conversation_id) if m.id < message_id]
         question = next((m.text for m in reversed(earlier) if m.role is MessageRole.USER), "")
-        brief = BriefRepository(session).get(article.id)
+        brief = BriefRepository(session, brief_language(session, profile_id)).get(article.id)
         prompt = prompts.render(
             "conversation_search",
             title=article.title,

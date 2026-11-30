@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddInterestData, AddInterestErrors, AddInterestResponses, AddSourceData, AddSourceErrors, AddSourceResponses, ApproveChangeData, ApproveChangeErrors, ApproveChangeResponses, AskQuestionData, AskQuestionErrors, AskQuestionResponses, ChangeInterestData, ChangeInterestErrors, ChangeInterestResponses, ChangeProfileData, ChangeProfileErrors, ChangeProfileResponses, ChangeSourceData, ChangeSourceErrors, ChangeSourceResponses, ConversationMarkdownData, ConversationMarkdownErrors, ConversationMarkdownResponses, CreateProfileData, CreateProfileErrors, CreateProfileResponses, DeletePauseData, DeletePauseErrors, DeletePauseResponses, DeleteProfileData, DeleteProfileErrors, DeleteProfileResponses, DiveMarkdownData, DiveMarkdownErrors, DiveMarkdownResponses, ExportSourcesData, ExportSourcesErrors, ExportSourcesResponses, GetArticleData, GetArticleErrors, GetArticleRankingData, GetArticleRankingErrors, GetArticleRankingResponses, GetArticleResponses, GetBriefData, GetBriefErrors, GetBriefResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetDigestData, GetDigestErrors, GetDigestResponses, GetDiveData, GetDiveErrors, GetDiveResponses, GetFeedData, GetFeedErrors, GetFeedResponses, GetInterestData, GetInterestErrors, GetInterestResponses, GetMeData, GetMeErrors, GetMeResponses, GetPauseData, GetPauseErrors, GetPauseResponses, GetRunData, GetRunErrors, GetRunResponses, GetSessionStateData, GetSessionStateResponses, GetSourceData, GetSourceErrors, GetSourceResponses, GetTodayDigestData, GetTodayDigestErrors, GetTodayDigestResponses, HealthzData, HealthzResponses, ImportSourcesData, ImportSourcesErrors, ImportSourcesResponses, ListArticleDivesData, ListArticleDivesErrors, ListArticleDivesResponses, ListChangesData, ListChangesErrors, ListChangesResponses, ListDigestsData, ListDigestsErrors, ListDigestsResponses, ListDivesData, ListDivesErrors, ListDivesResponses, ListInterestsData, ListInterestsErrors, ListInterestsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListSourcesData, ListSourcesErrors, ListSourcesResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, OpenLinkData, OpenLinkErrors, ReadDiveData, ReadDiveErrors, ReadDiveResponses, ReadStatusData, ReadStatusErrors, ReadStatusResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RecordBriefOpenData, RecordBriefOpenErrors, RecordBriefOpenResponses, RejectChangeData, RejectChangeErrors, RejectChangeResponses, RetryAnswerData, RetryAnswerErrors, RetryAnswerResponses, RetryDiveData, RetryDiveErrors, RetryDiveResponses, SearchAnswerData, SearchAnswerErrors, SearchAnswerResponses, SearchData, SearchErrors, SearchResponses, SetPauseData, SetPauseErrors, SetPauseResponses, StartDiveData, StartDiveErrors, StartDiveResponses } from './types.gen';
+import type { AddInterestData, AddInterestErrors, AddInterestResponses, AddSourceData, AddSourceErrors, AddSourceResponses, ApproveChangeData, ApproveChangeErrors, ApproveChangeResponses, AskQuestionData, AskQuestionErrors, AskQuestionResponses, ChangeCatalogueSourceData, ChangeCatalogueSourceErrors, ChangeCatalogueSourceResponses, ChangeInterestData, ChangeInterestErrors, ChangeInterestResponses, ChangeProfileData, ChangeProfileErrors, ChangeProfileResponses, ChangeSourceData, ChangeSourceErrors, ChangeSourceResponses, ConversationMarkdownData, ConversationMarkdownErrors, ConversationMarkdownResponses, CreateProfileData, CreateProfileErrors, CreateProfileResponses, DeletePauseData, DeletePauseErrors, DeletePauseResponses, DeleteProfileData, DeleteProfileErrors, DeleteProfileResponses, DiveMarkdownData, DiveMarkdownErrors, DiveMarkdownResponses, ExportSourcesData, ExportSourcesErrors, ExportSourcesResponses, GetArticleData, GetArticleErrors, GetArticleRankingData, GetArticleRankingErrors, GetArticleRankingResponses, GetArticleResponses, GetBriefData, GetBriefErrors, GetBriefResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetDigestData, GetDigestErrors, GetDigestResponses, GetDiveData, GetDiveErrors, GetDiveResponses, GetFeedData, GetFeedErrors, GetFeedResponses, GetInterestData, GetInterestErrors, GetInterestResponses, GetMeData, GetMeErrors, GetMeResponses, GetPauseData, GetPauseErrors, GetPauseResponses, GetRunData, GetRunErrors, GetRunResponses, GetSessionStateData, GetSessionStateResponses, GetSourceData, GetSourceErrors, GetSourceResponses, GetTodayDigestData, GetTodayDigestErrors, GetTodayDigestResponses, HealthzData, HealthzResponses, ImportSourcesData, ImportSourcesErrors, ImportSourcesResponses, ListArticleDivesData, ListArticleDivesErrors, ListArticleDivesResponses, ListCatalogueData, ListCatalogueErrors, ListCatalogueResponses, ListChangesData, ListChangesErrors, ListChangesResponses, ListDigestsData, ListDigestsErrors, ListDigestsResponses, ListDivesData, ListDivesErrors, ListDivesResponses, ListInterestsData, ListInterestsErrors, ListInterestsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListSourcesData, ListSourcesErrors, ListSourcesResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, OpenLinkData, OpenLinkErrors, ReadDiveData, ReadDiveErrors, ReadDiveResponses, ReadStatusData, ReadStatusErrors, ReadStatusResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RecordBriefOpenData, RecordBriefOpenErrors, RecordBriefOpenResponses, RejectChangeData, RejectChangeErrors, RejectChangeResponses, RetryAnswerData, RetryAnswerErrors, RetryAnswerResponses, RetryDiveData, RetryDiveErrors, RetryDiveResponses, SearchAnswerData, SearchAnswerErrors, SearchAnswerResponses, SearchData, SearchErrors, SearchResponses, SetPauseData, SetPauseErrors, SetPauseResponses, StartDiveData, StartDiveErrors, StartDiveResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -395,13 +395,13 @@ export const changeInterest = <ThrowOnError extends boolean = false>(options: Op
  *
  * By name, with fetch health and what each published in the last 30 days.
  */
-export const listSources = <ThrowOnError extends boolean = false>(options?: Options<ListSourcesData, ThrowOnError>): RequestResult<ListSourcesResponses, ListSourcesErrors, ThrowOnError> => (options?.client ?? client).get<ListSourcesResponses, ListSourcesErrors, ThrowOnError>({
+export const listSources = <ThrowOnError extends boolean = false>(options: Options<ListSourcesData, ThrowOnError>): RequestResult<ListSourcesResponses, ListSourcesErrors, ThrowOnError> => (options.client ?? client).get<ListSourcesResponses, ListSourcesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sources',
+    url: '/api/v1/profiles/{slug}/sources',
     ...options
 });
 
@@ -410,8 +410,10 @@ export const listSources = <ThrowOnError extends boolean = false>(options?: Opti
  *
  * Looks up the feed of the page, then reads it from the next digest on.
  *
- * 404 when the page has no RSS or Atom feed, 409 when it is already a source
- * (whatever its status: enable a muted or rejected one instead).
+ * A feed another profile reads already is subscribed to as it is. 404 when
+ * the page has no RSS or Atom feed, 409 when it is already one of this
+ * profile's sources (whatever its status: enable a muted or rejected one
+ * instead).
  */
 export const addSource = <ThrowOnError extends boolean = false>(options: Options<AddSourceData, ThrowOnError>): RequestResult<AddSourceResponses, AddSourceErrors, ThrowOnError> => (options.client ?? client).post<AddSourceResponses, AddSourceErrors, ThrowOnError>({
     security: [{
@@ -419,7 +421,7 @@ export const addSource = <ThrowOnError extends boolean = false>(options: Options
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sources',
+    url: '/api/v1/profiles/{slug}/sources',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -432,13 +434,13 @@ export const addSource = <ThrowOnError extends boolean = false>(options: Options
  *
  * For a feed reader, or to move the sources to another brzask.
  */
-export const exportSources = <ThrowOnError extends boolean = false>(options?: Options<ExportSourcesData, ThrowOnError>): RequestResult<ExportSourcesResponses, ExportSourcesErrors, ThrowOnError> => (options?.client ?? client).get<ExportSourcesResponses, ExportSourcesErrors, ThrowOnError>({
+export const exportSources = <ThrowOnError extends boolean = false>(options: Options<ExportSourcesData, ThrowOnError>): RequestResult<ExportSourcesResponses, ExportSourcesErrors, ThrowOnError> => (options.client ?? client).get<ExportSourcesResponses, ExportSourcesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sources/opml',
+    url: '/api/v1/profiles/{slug}/sources/opml',
     ...options
 });
 
@@ -457,7 +459,7 @@ export const importSources = <ThrowOnError extends boolean = false>(options: Opt
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sources/opml',
+    url: '/api/v1/profiles/{slug}/sources/opml',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -474,7 +476,7 @@ export const getSource = <ThrowOnError extends boolean = false>(options: Options
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/sources/{source_id}',
+    url: '/api/v1/profiles/{slug}/sources/{source_id}',
     ...options
 });
 
@@ -482,9 +484,42 @@ export const getSource = <ThrowOnError extends boolean = false>(options: Options
  * Rename a source or change its status
  *
  * Sources are never deleted: a muted or rejected one keeps its history and
- * is not proposed again.
+ * is not proposed again. Enabling a dead feed fetches it again, for every
+ * profile. 403 when someone other than an admin renames.
  */
 export const changeSource = <ThrowOnError extends boolean = false>(options: Options<ChangeSourceData, ThrowOnError>): RequestResult<ChangeSourceResponses, ChangeSourceErrors, ThrowOnError> => (options.client ?? client).patch<ChangeSourceResponses, ChangeSourceErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/{slug}/sources/{source_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List the catalogue
+ *
+ * Every feed by name, with how many profiles read it.
+ */
+export const listCatalogue = <ThrowOnError extends boolean = false>(options?: Options<ListCatalogueData, ThrowOnError>): RequestResult<ListCatalogueResponses, ListCatalogueErrors, ThrowOnError> => (options?.client ?? client).get<ListCatalogueResponses, ListCatalogueErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/sources',
+    ...options
+});
+
+/**
+ * Rename a feed or mark it dead or alive
+ */
+export const changeCatalogueSource = <ThrowOnError extends boolean = false>(options: Options<ChangeCatalogueSourceData, ThrowOnError>): RequestResult<ChangeCatalogueSourceResponses, ChangeCatalogueSourceErrors, ThrowOnError> => (options.client ?? client).patch<ChangeCatalogueSourceResponses, ChangeCatalogueSourceErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'brzask_session',

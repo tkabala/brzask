@@ -5,7 +5,14 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Change, ChangeStatus, Interest, Source, SourceStatus
+from brzask.db.models import (
+    Change,
+    ChangeStatus,
+    Interest,
+    Source,
+    SourceStatus,
+    SubscriptionStatus,
+)
 from brzask.repositories import ChangeRepository
 from brzask.services import proposals
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
@@ -14,7 +21,7 @@ from brzask.services.pause import pause, paused_until, resume
 from brzask.services.profiles import default_profile
 from brzask.services.rollback import rollback_change
 from brzask.services.sources import add_source, change_status, rename_source, set_note
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 
 NOW = datetime(2026, 11, 12, 7, tzinfo=UTC)
 LATER = NOW + timedelta(hours=2)
@@ -44,11 +51,20 @@ def test_proposing_a_mute_changes_nothing(session: Session, make: Factories) -> 
 
     change = proposed(
         session,
-        lambda: change_status(session, source, SourceStatus.MUTED, actor=AGENT, reason="noisy"),
+        lambda: change_status(
+            session,
+            subscription_of(session, source),
+            SubscriptionStatus.MUTED,
+            actor=AGENT,
+            reason="noisy",
+        ),
     )
 
     session.refresh(source)
-    assert (source.status, source.note) == (SourceStatus.ACTIVE, "fine")
+    assert (
+        subscription_of(session, source).view_status,
+        subscription_of(session, source).note,
+    ) == (SourceStatus.ACTIVE, "fine")
     assert (change.status, change.actor, change.action) == (
         ChangeStatus.PROPOSED,
         AGENT,
@@ -68,7 +84,10 @@ def test_proposing_a_mute_changes_nothing(session: Session, make: Factories) -> 
     ("action", "write"),
     [
         ("source.rename", lambda s, src: rename_source(s, src, "Better", actor=AGENT)),
-        ("source.note", lambda s, src: set_note(s, src, "keep it", actor=AGENT)),
+        (
+            "source.note",
+            lambda s, src: set_note(s, subscription_of(s, src), "keep it", actor=AGENT),
+        ),
     ],
 )
 def test_proposing_a_source_edit_changes_nothing(
@@ -79,7 +98,7 @@ def test_proposing_a_source_edit_changes_nothing(
     change = proposed(session, lambda: write(session, source))
 
     session.refresh(source)
-    assert (source.name, source.note) == ("Plain", None)
+    assert (source.name, subscription_of(session, source).note) == ("Plain", None)
     assert change.action == action
 
 
@@ -87,7 +106,12 @@ def test_proposing_an_addition_adds_no_source(session: Session) -> None:
     change = proposed(
         session,
         lambda: add_source(
-            session, "https://a.example/feed", actor=AGENT, title="A", site_url="https://a.example/"
+            session,
+            default_profile(session).id,
+            "https://a.example/feed",
+            actor=AGENT,
+            title="A",
+            site_url="https://a.example/",
         ),
     )
 
@@ -139,7 +163,10 @@ def test_a_write_that_changes_nothing_proposes_nothing(session: Session, make: F
     source = make.source(status=SourceStatus.MUTED)
 
     change = proposals.propose(
-        session, lambda: change_status(session, source, SourceStatus.MUTED, actor=AGENT)
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.MUTED, actor=AGENT
+        ),
     )
 
     assert change is None
@@ -163,13 +190,22 @@ def test_approving_a_mute_applies_it_into_the_same_row(session: Session, make: F
     source = make.source(note="fine")
     change = proposed(
         session,
-        lambda: change_status(session, source, SourceStatus.MUTED, actor=AGENT, reason="noisy"),
+        lambda: change_status(
+            session,
+            subscription_of(session, source),
+            SubscriptionStatus.MUTED,
+            actor=AGENT,
+            reason="noisy",
+        ),
     )
 
     approved = proposals.approve(session, change.id, LATER)
 
     assert approved is change
-    assert (source.status, source.note) == (SourceStatus.MUTED, "noisy")
+    assert (
+        subscription_of(session, source).view_status,
+        subscription_of(session, source).note,
+    ) == (SourceStatus.MUTED, "noisy")
     assert (change.status, change.decided_at, change.actor) == (ChangeStatus.APPLIED, LATER, AGENT)
     assert rows(session) == 1
 
@@ -177,12 +213,19 @@ def test_approving_a_mute_applies_it_into_the_same_row(session: Session, make: F
 def test_approving_an_enable_resets_fetch_health(session: Session, make: Factories) -> None:
     source = make.source(status=SourceStatus.MUTED, fetch_failures=4, fetch_error="HTTP 500")
     change = proposed(
-        session, lambda: change_status(session, source, SourceStatus.ACTIVE, actor=AGENT)
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.ACTIVE, actor=AGENT
+        ),
     )
 
     proposals.approve(session, change.id, LATER)
 
-    assert (source.status, source.fetch_failures, source.fetch_error) == (
+    assert (
+        subscription_of(session, source).view_status,
+        source.fetch_failures,
+        source.fetch_error,
+    ) == (
         SourceStatus.ACTIVE,
         0,
         None,
@@ -193,23 +236,31 @@ def test_approving_a_reject(session: Session, make: Factories) -> None:
     source = make.source(status=SourceStatus.PENDING)
     change = proposed(
         session,
-        lambda: change_status(session, source, SourceStatus.REJECTED, actor=AGENT, reason="off"),
+        lambda: change_status(
+            session,
+            subscription_of(session, source),
+            SubscriptionStatus.REJECTED,
+            actor=AGENT,
+            reason="off",
+        ),
     )
 
     proposals.approve(session, change.id, LATER)
 
-    assert source.status is SourceStatus.REJECTED
+    assert subscription_of(session, source).view_status is SourceStatus.REJECTED
 
 
 def test_approving_a_rename_and_a_note(session: Session, make: Factories) -> None:
     source = make.source("Plain")
     renamed = proposed(session, lambda: rename_source(session, source, "Better", actor=AGENT))
-    noted = proposed(session, lambda: set_note(session, source, "keep it", actor=AGENT))
+    noted = proposed(
+        session, lambda: set_note(session, subscription_of(session, source), "keep it", actor=AGENT)
+    )
 
     proposals.approve(session, renamed.id, LATER)
     proposals.approve(session, noted.id, LATER)
 
-    assert (source.name, source.note) == ("Better", "keep it")
+    assert (source.name, subscription_of(session, source).note) == ("Better", "keep it")
     assert (renamed.status, noted.status) == (ChangeStatus.APPLIED, ChangeStatus.APPLIED)
 
 
@@ -217,14 +268,24 @@ def test_approving_an_addition_adds_the_source(session: Session) -> None:
     change = proposed(
         session,
         lambda: add_source(
-            session, "https://a.example/feed", actor=AGENT, title="A", site_url="https://a.example/"
+            session,
+            default_profile(session).id,
+            "https://a.example/feed",
+            actor=AGENT,
+            title="A",
+            site_url="https://a.example/",
         ),
     )
 
     proposals.approve(session, change.id, LATER)
 
     source = session.scalars(select(Source)).one()
-    assert (source.name, source.url, source.site_url, source.status) == (
+    assert (
+        source.name,
+        source.url,
+        source.site_url,
+        subscription_of(session, source).view_status,
+    ) == (
         "A",
         "https://a.example/feed",
         "https://a.example/",
@@ -272,13 +333,16 @@ def test_approving_a_pause_and_a_resume(session: Session) -> None:
 def test_rolling_back_an_approved_change(session: Session, make: Factories) -> None:
     source = make.source()
     change = proposed(
-        session, lambda: change_status(session, source, SourceStatus.MUTED, actor=AGENT)
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.MUTED, actor=AGENT
+        ),
     )
     proposals.approve(session, change.id, LATER)
 
     rollback_change(session, change.id, LATER, actor="user")
 
-    assert source.status is SourceStatus.ACTIVE
+    assert subscription_of(session, source).view_status is SourceStatus.ACTIVE
     assert change.status is ChangeStatus.REVERTED
 
 
@@ -288,15 +352,20 @@ def test_rolling_back_an_approved_change(session: Session, make: Factories) -> N
 def test_approving_a_mute_after_the_status_changed(session: Session, make: Factories) -> None:
     source = make.source()
     change = proposed(
-        session, lambda: change_status(session, source, SourceStatus.MUTED, actor=AGENT)
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.MUTED, actor=AGENT
+        ),
     )
-    change_status(session, source, SourceStatus.REJECTED, actor="user")
+    change_status(
+        session, subscription_of(session, source), SubscriptionStatus.REJECTED, actor="user"
+    )
 
     with pytest.raises(ConflictError, match="out of date: status is now 'rejected'"):
         proposals.approve(session, change.id, LATER)
 
     assert change.status is ChangeStatus.PROPOSED
-    assert source.status is SourceStatus.REJECTED
+    assert subscription_of(session, source).view_status is SourceStatus.REJECTED
 
 
 @pytest.mark.parametrize(
@@ -308,13 +377,15 @@ def test_approving_a_mute_after_the_status_changed(session: Session, make: Facto
             "name",
         ),
         (
-            lambda s, src: set_note(s, src, "agent", actor=AGENT),
-            lambda s, src: set_note(s, src, "mine", actor="user"),
+            lambda s, src: set_note(s, subscription_of(s, src), "agent", actor=AGENT),
+            lambda s, src: set_note(s, subscription_of(s, src), "mine", actor="user"),
             "note",
         ),
         (
-            lambda s, src: change_status(s, src, SourceStatus.MUTED, actor=AGENT),
-            lambda s, src: set_note(s, src, "mine", actor="user"),
+            lambda s, src: change_status(
+                s, subscription_of(s, src), SubscriptionStatus.MUTED, actor=AGENT
+            ),
+            lambda s, src: set_note(s, subscription_of(s, src), "mine", actor="user"),
             "note",
         ),
     ],
@@ -379,10 +450,16 @@ def test_approving_a_pause_that_already_ended(session: Session) -> None:
 def test_a_second_proposal_on_the_same_source_goes_stale(session: Session, make: Factories) -> None:
     source = make.source()
     mute = proposed(
-        session, lambda: change_status(session, source, SourceStatus.MUTED, actor=AGENT)
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.MUTED, actor=AGENT
+        ),
     )
     reject = proposed(
-        session, lambda: change_status(session, source, SourceStatus.REJECTED, actor=AGENT)
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.REJECTED, actor=AGENT
+        ),
     )
 
     proposals.approve(session, mute.id, LATER)
@@ -392,7 +469,12 @@ def test_a_second_proposal_on_the_same_source_goes_stale(session: Session, make:
 
 
 def test_approving_an_addition_whose_url_was_taken(session: Session, make: Factories) -> None:
-    change = proposed(session, lambda: add_source(session, "https://a.example/feed", actor=AGENT))
+    change = proposed(
+        session,
+        lambda: add_source(
+            session, default_profile(session).id, "https://a.example/feed", actor=AGENT
+        ),
+    )
     make.source("Found", url="https://a.example/feed")
 
     with pytest.raises(ConflictError, match="already a source"):
@@ -414,9 +496,14 @@ def test_approving_an_interest_whose_topic_was_taken(session: Session, make: Fac
 def test_deciding_twice_is_refused(session: Session, make: Factories) -> None:
     source = make.source()
     approved = proposed(
-        session, lambda: change_status(session, source, SourceStatus.MUTED, actor=AGENT)
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.MUTED, actor=AGENT
+        ),
     )
-    rejected = proposed(session, lambda: set_note(session, source, "x", actor=AGENT))
+    rejected = proposed(
+        session, lambda: set_note(session, subscription_of(session, source), "x", actor=AGENT)
+    )
     proposals.approve(session, approved.id, LATER)
     proposals.reject(session, rejected.id, LATER)
 
@@ -431,14 +518,17 @@ def test_deciding_twice_is_refused(session: Session, make: Factories) -> None:
 def test_rejecting(session: Session, make: Factories) -> None:
     source = make.source()
     change = proposed(
-        session, lambda: change_status(session, source, SourceStatus.MUTED, actor=AGENT)
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.MUTED, actor=AGENT
+        ),
     )
 
     rejected = proposals.reject(session, change.id, LATER)
 
     assert rejected is change
     assert (change.status, change.decided_at) == (ChangeStatus.REJECTED, LATER)
-    assert source.status is SourceStatus.ACTIVE
+    assert subscription_of(session, source).view_status is SourceStatus.ACTIVE
 
 
 def test_unknown_change(session: Session) -> None:
@@ -496,8 +586,10 @@ def test_a_change_with_nothing_left_to_do_is_refused(session: Session, make: Fac
 def test_listing_proposals(session: Session, make: Factories) -> None:
     source = make.source("Plain")
     first = proposed(session, lambda: rename_source(session, source, "Better", actor=AGENT))
-    second = proposed(session, lambda: set_note(session, source, "x", actor=AGENT))
-    change_status(session, source, SourceStatus.MUTED, actor="user")
+    second = proposed(
+        session, lambda: set_note(session, subscription_of(session, source), "x", actor=AGENT)
+    )
+    change_status(session, subscription_of(session, source), SubscriptionStatus.MUTED, actor="user")
 
     assert [change.id for change in proposals.list_proposals(session)] == [first.id, second.id]
 
@@ -513,7 +605,10 @@ def test_entity_label(session: Session, make: Factories) -> None:
         ),
     )
     added = proposed(
-        session, lambda: add_source(session, "https://a.example/feed", actor=AGENT, name="A")
+        session,
+        lambda: add_source(
+            session, default_profile(session).id, "https://a.example/feed", actor=AGENT, name="A"
+        ),
     )
     new_interest = proposed(
         session, lambda: add_interest(session, default_profile(session).id, "Go", actor=AGENT)

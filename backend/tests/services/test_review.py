@@ -4,13 +4,13 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
-from brzask.db.models import ChangeStatus, Source, SourceStatus
+from brzask.db.models import ChangeStatus, Source, SourceHealth, SourceStatus
 from brzask.repositories import ChangeRepository, SourceRepository
 from brzask.repositories.sources import SourceStats
 from brzask.services.profiles import default_profile
 from brzask.services.review import ACTOR, Decision, evaluate, review_sources
 from brzask.services.sources import enable_source
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 from tests.services.digest.fakes import context
 
 NOW = datetime(2026, 10, 18, 7, tzinfo=UTC)
@@ -166,23 +166,30 @@ def test_review_mutes_and_marks_dead_with_a_change_log_entry(
     review_sources(run)
 
     session.expire_all()
-    assert (chatty.status, gone.status, good.status) == (
+    assert (
+        subscription_of(session, chatty).view_status,
+        subscription_of(session, gone).view_status,
+        subscription_of(session, good).view_status,
+    ) == (
         SourceStatus.MUTED,
         SourceStatus.DEAD,
         SourceStatus.ACTIVE,
     )
-    assert (chatty.note or "").startswith("muted by the review: 10 articles")
+    assert (subscription_of(session, chatty).note or "").startswith(
+        "muted by the review: 10 articles"
+    )
     changes = ChangeRepository(session).find(limit=10, entity_type="source", entity_id=str(gone.id))
     assert [(c.actor, c.action, c.status, c.after) for c in changes] == [
         (ACTOR, "source.dead", ChangeStatus.APPLIED, {"status": "dead"})
     ]
-    assert run.stats["sources"] == 3
+    # The dead feed left the profile's review once the catalogue marked it.
+    assert run.stats["sources"] == 2
     assert run.stats["decisions"] == {
         "keep": 1,
         "probation": 0,
         "quiet": 0,
         "mute": 1,
-        "dead": 1,
+        "dead": 0,
     }
     assert [entry["name"] for entry in run.stats["muted"]] == ["Chatty"]
     assert [entry["name"] for entry in run.stats["dead"]] == ["Gone"]
@@ -198,7 +205,10 @@ def test_a_dry_run_changes_nothing(
     review_sources(run)
 
     session.expire_all()
-    assert (quiet.status, gone.status) == (SourceStatus.ACTIVE, SourceStatus.ACTIVE)
+    assert (
+        subscription_of(session, quiet).view_status,
+        subscription_of(session, gone).view_status,
+    ) == (SourceStatus.ACTIVE, SourceStatus.ACTIVE)
     assert run.stats["decisions"]["dead"] == 1
     assert run.stats["quiet"] == [quiet.name]
 
@@ -216,12 +226,12 @@ def test_enabling_a_dead_source_gives_it_a_fresh_start(
     )
     review_sources(context(sessions))
     session.expire_all()
-    assert gone.status is SourceStatus.DEAD
+    assert subscription_of(session, gone).view_status is SourceStatus.DEAD
 
-    assert enable_source(session, str(gone.id), actor="user")
+    assert enable_source(session, default_profile(session).id, str(gone.id), actor="user")
 
     revived = session.get_one(Source, gone.id)
-    assert revived.status is SourceStatus.ACTIVE
+    assert revived.status is SourceHealth.ACTIVE
     assert (revived.failing_since, revived.permanent_failing_since) == (None, None)
     assert revived.failed_at is None
     assert (revived.fetch_failures, revived.fetch_error) == (0, None)

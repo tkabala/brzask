@@ -12,7 +12,7 @@ from brzask.repositories import ChangeRepository
 from brzask.services.pause import pause
 from tests.api.conftest import FakeFeedFinder
 from tests.api.mcp.conftest import Connect, data, error_text
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 
 pytestmark = pytest.mark.anyio
 
@@ -133,7 +133,10 @@ async def test_source_status_rename_and_note(
     assert actions == ["source.note", "source.rename", "source.mute"]
     assert {c.actor for c in ChangeRepository(session).find(limit=3)} == {"agent:claude"}
     session.refresh(source)
-    assert (source.status, source.name) == (SourceStatus.MUTED, "New")
+    assert (subscription_of(session, source).view_status, source.name) == (
+        SourceStatus.MUTED,
+        "New",
+    )
 
 
 async def test_interests(connect: Connect, write_token: str, session: Session) -> None:
@@ -218,7 +221,7 @@ async def test_a_propose_token_proposes_every_change(
     assert session.scalar(select(func.count()).select_from(Source)) == sources_before
     assert session.scalar(select(func.count()).select_from(Interest)) == interests_before
     blog = session.scalars(select(Source).where(Source.name == "Blog")).one()
-    assert blog.status is SourceStatus.ACTIVE
+    assert subscription_of(session, blog).view_status is SourceStatus.ACTIVE
 
 
 async def test_a_propose_token_adds_a_pending_source_directly(

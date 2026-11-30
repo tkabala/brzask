@@ -13,8 +13,20 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Change, ChangeStatus, Interest, Source, SourceStatus
-from brzask.repositories import ChangeRepository, InterestRepository, SourceRepository
+from brzask.db.models import (
+    Change,
+    ChangeStatus,
+    Interest,
+    Source,
+    Subscription,
+    SubscriptionStatus,
+)
+from brzask.repositories import (
+    ChangeRepository,
+    InterestRepository,
+    SourceRepository,
+    SubscriptionRepository,
+)
 from brzask.repositories.changes import capturing, filling
 from brzask.services import interests, sources
 from brzask.services import pause as pausing
@@ -70,7 +82,7 @@ def list_proposals(session: Session) -> Sequence[Change]:
 
 def entity_label(session: Session, change: Change) -> str | None:
     """The source's name or the interest's topic the change is about, when known."""
-    if change.entity_type == "source":
+    if change.entity_type in {"source"}:
         if change.entity_id is None:
             return _text((change.after or {}).get("name"))
         source = _get(session, Source, change.entity_id)
@@ -137,16 +149,33 @@ def _locked_source(session: Session, change: Change) -> Source:
     source = SourceRepository(session).get_for_update(entity_id_of(change))
     if source is None:
         raise ConflictError(f"the source of change {change.id} no longer exists")
-    _require_current(
-        change, {"status": source.status.value, "note": source.note, "name": source.name}
-    )
+    _require_current(change, {"name": source.name})
     return source
 
 
+def _locked_subscription(session: Session, change: Change) -> Subscription:
+    """The subscription a change is about; changes logged before subscriptions existed
+    were about the default profile's."""
+    subscription = SubscriptionRepository(
+        session, profile_of_change(session, change)
+    ).get_for_update(entity_id_of(change))
+    if subscription is None:
+        raise ConflictError(f"the source of change {change.id} no longer exists")
+    _require_current(
+        change,
+        {
+            "status": subscription.status.value,
+            "note": subscription.note,
+            "name": subscription.source.name,
+        },
+    )
+    return subscription
+
+
 def _apply_status(session: Session, change: Change, _now: datetime) -> None:
-    source = _locked_source(session, change)
-    status = SourceStatus(logged(change.after)["status"])
-    sources.change_status(session, source, status, actor=change.actor, reason=change.reason)
+    subscription = _locked_subscription(session, change)
+    status = SubscriptionStatus(logged(change.after)["status"])
+    sources.change_status(session, subscription, status, actor=change.actor, reason=change.reason)
 
 
 def _apply_rename(session: Session, change: Change, _now: datetime) -> None:
@@ -157,10 +186,10 @@ def _apply_rename(session: Session, change: Change, _now: datetime) -> None:
 
 
 def _apply_note(session: Session, change: Change, _now: datetime) -> None:
-    source = _locked_source(session, change)
+    subscription = _locked_subscription(session, change)
     note = logged(change.after)["note"]
     require_type(note is None or isinstance(note, str))
-    sources.set_note(session, source, note, actor=change.actor)
+    sources.set_note(session, subscription, note, actor=change.actor)
 
 
 def _apply_source_addition(session: Session, change: Change, _now: datetime) -> None:
@@ -168,7 +197,14 @@ def _apply_source_addition(session: Session, change: Change, _now: datetime) -> 
     url, name, site_url = after["url"], after["name"], after.get("site_url")
     require_type(isinstance(url, str) and isinstance(name, str))
     require_type(site_url is None or isinstance(site_url, str))
-    sources.add_source(session, url, actor=change.actor, name=name, site_url=site_url)
+    sources.add_source(
+        session,
+        profile_of_change(session, change),
+        url,
+        actor=change.actor,
+        name=name,
+        site_url=site_url,
+    )
 
 
 def _apply_interest_addition(session: Session, change: Change, _now: datetime) -> None:

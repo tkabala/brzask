@@ -16,12 +16,12 @@ from brzask.api.app import create_app
 from brzask.api.auth import CSRF_HEADER
 from brzask.api.metrics import prometheus_reader
 from brzask.config.settings import AuthSettings, ServerSettings
-from brzask.db.models import Change, LoginSession, SourceStatus, User, UserRole
+from brzask.db.models import Change, LoginSession, SubscriptionStatus, User, UserRole
 from brzask.services import auth, proposals, users
 from brzask.services.auth import FAILURES_PER_CLIENT, link_signature
 from brzask.services.sources import change_status
 from tests.api.conftest import PASSWORD, SECRET
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 
 
 @pytest.fixture
@@ -148,7 +148,10 @@ def test_deciding_a_proposal_needs_the_csrf_token(
 ) -> None:
     source = make.source()
     change = proposals.propose(
-        session, lambda: change_status(session, source, SourceStatus.MUTED, actor="agent:x")
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.MUTED, actor="agent:x"
+        ),
     )
     assert change is not None
     session.commit()

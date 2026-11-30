@@ -7,13 +7,24 @@ from typing import Annotated
 import typer
 
 from brzask.cli import common
-from brzask.cli.common import ACTOR, errors_as_messages, local, table, unit_of_work
+from brzask.cli.common import (
+    ACTOR,
+    ProfileOption,
+    errors_as_messages,
+    local,
+    table,
+    unit_of_work,
+)
 from brzask.clients.feed_finder import with_scheme
 from brzask.db.models import SourceStatus
-from brzask.services import opml, sources
+from brzask.services import opml, profiles, sources
 from brzask.services.source_stats import source_survival
 
-app = typer.Typer(no_args_is_help=True, help="List, add, mute, enable, import and export sources.")
+app = typer.Typer(
+    no_args_is_help=True,
+    help="List, add, mute, enable, import and export a profile's sources; "
+    "mark feeds of the catalogue dead or alive.",
+)
 
 SourceRef = Annotated[str, typer.Argument(help="Source ID, feed URL or name.")]
 
@@ -24,12 +35,22 @@ def list_command(
         list[SourceStatus] | None,
         typer.Option("--status", "-s", help="Only sources with this status; repeatable."),
     ] = None,
+    profile: ProfileOption = None,
 ) -> None:
-    """List sources by name."""
+    """List a profile's sources by name."""
     with unit_of_work() as session:
+        profile_id = profiles.profile_by_ref(session, profile).id
         rows = [
-            (s.id, s.name, s.status.value, s.kind.value, s.origin.value, local(s.created_at), s.url)
-            for s in sources.list_sources(session, *(status or ()))
+            (
+                s.source_id,
+                s.source.name,
+                s.view_status.value,
+                s.source.kind.value,
+                s.origin.value,
+                local(s.created_at),
+                s.source.url,
+            )
+            for s in sources.list_sources(session, profile_id, *(status or ()))
         ]
     if not rows:
         typer.echo("No sources.")
@@ -46,11 +67,13 @@ def add(
         str | None,
         typer.Option("--name", "-n", help="Display name; defaults to the feed's title."),
     ] = None,
+    profile: ProfileOption = None,
 ) -> None:
-    """Add a feed; it is read from the next digest on."""
+    """Add a feed to a profile; it is read from the next digest on."""
     with unit_of_work() as session:
+        profile_id = profiles.profile_by_ref(session, profile).id
         # Before any request to the site, as the finder will read the URL.
-        sources.ensure_unknown(session, with_scheme(url))
+        sources.ensure_unknown(session, profile_id, with_scheme(url))
     finder = common.get_feed_finder()
     try:
         with errors_as_messages():
@@ -59,8 +82,14 @@ def add(
         finder.close()
     with unit_of_work() as session:
         source = sources.add_source(
-            session, found.url, actor=ACTOR, name=name, title=found.title, site_url=found.site_url
-        )
+            session,
+            profile_id,
+            found.url,
+            actor=ACTOR,
+            name=name,
+            title=found.title,
+            site_url=found.site_url,
+        ).source
         message = f"Added {source.name} (#{source.id}, {source.kind.value}): {source.url}"
     typer.echo(message)
 
@@ -71,19 +100,48 @@ def mute(
     reason: Annotated[
         str | None, typer.Option("--reason", "-r", help="Why, kept in the change log.")
     ] = None,
+    profile: ProfileOption = None,
 ) -> None:
-    """Stop reading a source."""
+    """Stop reading a source in a profile."""
     with unit_of_work() as session:
-        changed = sources.mute_source(session, source, actor=ACTOR, reason=reason)
+        profile_id = profiles.profile_by_ref(session, profile).id
+        changed = sources.mute_source(session, profile_id, source, actor=ACTOR, reason=reason)
     typer.echo(f"Muted {source}." if changed else f"{source} is already muted.")
 
 
 @app.command()
-def enable(source: SourceRef) -> None:
-    """Read a source again, whatever its status (muted, pending, rejected, dead)."""
+def enable(source: SourceRef, profile: ProfileOption = None) -> None:
+    """Read a source again in a profile, whatever its status (muted, pending, rejected, dead).
+
+    A dead feed is fetched again for every profile.
+    """
     with unit_of_work() as session:
-        changed = sources.enable_source(session, source, actor=ACTOR)
+        profile_id = profiles.profile_by_ref(session, profile).id
+        changed = sources.enable_source(session, profile_id, source, actor=ACTOR)
     typer.echo(f"Enabled {source}." if changed else f"{source} is already active.")
+
+
+@app.command()
+def dead(
+    source: SourceRef,
+    reason: Annotated[
+        str | None, typer.Option("--reason", "-r", help="Why, kept with the feed.")
+    ] = None,
+) -> None:
+    """Stop fetching a feed of the catalogue, for every profile."""
+    with unit_of_work() as session:
+        changed = sources.mark_dead(
+            session, sources.find_source(session, source), actor=ACTOR, note=reason
+        )
+    typer.echo(f"Marked {source} dead." if changed else f"{source} is already dead.")
+
+
+@app.command()
+def alive(source: SourceRef) -> None:
+    """Fetch a dead feed of the catalogue again, its past failures forgotten."""
+    with unit_of_work() as session:
+        changed = sources.mark_alive(session, sources.find_source(session, source), actor=ACTOR)
+    typer.echo(f"{source} is fetched again." if changed else f"{source} is not dead.")
 
 
 @app.command("import")
@@ -98,16 +156,24 @@ def import_command(
         bool,
         typer.Option("--active", help="Follow the new feeds now instead of leaving them pending."),
     ] = False,
+    profile: ProfileOption = None,
 ) -> None:
     """Add the feeds of an OPML file; each is checked first, known ones are left alone."""
     with common.errors_as_messages():
         outlines = opml.parse_opml(file.read_bytes())
+    with unit_of_work() as session:
+        profile_id = profiles.profile_by_ref(session, profile).id
     typer.echo(f"Checking {len(outlines)} feeds...")
     finder = common.get_feed_finder()
     try:
         with common.errors_as_messages():
             report = opml.import_outlines(
-                common.get_sessions(), finder, outlines, actor=ACTOR, active=active
+                common.get_sessions(),
+                finder,
+                outlines,
+                profile_id=profile_id,
+                actor=ACTOR,
+                active=active,
             )
     finally:
         finder.close()
@@ -137,12 +203,13 @@ def export(
         Path | None,
         typer.Option("--output", "-o", dir_okay=False, help="Write here instead of stdout."),
     ] = None,
+    profile: ProfileOption = None,
 ) -> None:
-    """Write sources as an OPML file, for a feed reader or another brzask."""
+    """Write a profile's sources as an OPML file, for a feed reader or another brzask."""
     with unit_of_work() as session:
-        data = opml.render_opml(
-            sources.list_sources(session, *(status or [SourceStatus.ACTIVE])), datetime.now(UTC)
-        )
+        profile_id = profiles.profile_by_ref(session, profile).id
+        chosen = sources.list_sources(session, profile_id, *(status or [SourceStatus.ACTIVE]))
+        data = opml.render_opml([s.source for s in chosen], datetime.now(UTC))
     if output is None:
         typer.echo(data.decode(), nl=False)
     else:
@@ -154,10 +221,14 @@ def stats(
     days: Annotated[
         int, typer.Option("--days", min=1, help="Judge sources added at least this long ago.")
     ] = 30,
+    profile: ProfileOption = None,
 ) -> None:
     """Do added sources stay and get read? By origin and discovery's search adapter."""
     with unit_of_work() as session:
-        rows = source_survival(session, datetime.now(UTC), timedelta(days=days))
+        profile_id = profiles.profile_by_ref(session, profile).id
+        rows = source_survival(
+            session, datetime.now(UTC), timedelta(days=days), profile_id=profile_id
+        )
     if not rows:
         typer.echo("No sources.")
         return

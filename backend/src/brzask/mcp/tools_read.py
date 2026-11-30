@@ -12,7 +12,7 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from brzask.config import get_settings
-from brzask.db.models import ChangeStatus, Run, RunKind, RunStatus, Source, SourceStatus
+from brzask.db.models import ChangeStatus, Run, RunKind, RunStatus, SourceStatus, Subscription
 from brzask.mcp import models
 from brzask.mcp.errors import service_errors
 from brzask.mcp.server import McpDeps, current_profile_id
@@ -115,7 +115,7 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
     ) -> models.SourceList:
         """Every source with its status, note, fetch health and last 30 days of activity."""
         with sessions.begin() as session, service_errors():
-            found = sources.list_sources(session, *(status or ()))
+            found = sources.list_sources(session, current_profile_id(session), *(status or ()))
             return models.SourceList(sources=_source_items(session, found))
 
     @server.tool()
@@ -124,13 +124,16 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
     ) -> models.SourceItem:
         """One source with its status, note, fetch health and last 30 days of activity."""
         with sessions.begin() as session, service_errors():
-            return _source_items(session, [sources.find_source(session, source)])[0]
+            found = sources.find_subscription(session, current_profile_id(session), source)
+            return _source_items(session, [found])[0]
 
     @server.tool()
     def source_survival() -> models.Survival:
         """Per origin (and discovery search adapter): how many sources stayed and were read."""
         with sessions.begin() as session, service_errors():
-            rows = source_stats.source_survival(session, datetime.now(UTC))
+            rows = source_stats.source_survival(
+                session, datetime.now(UTC), profile_id=current_profile_id(session)
+            )
             return models.Survival(
                 rows=[models.SurvivalItem.model_validate(row, from_attributes=True) for row in rows]
             )
@@ -309,9 +312,12 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
             return models.ChangeList(changes=[models.ChangeItem.of(c) for c in found])
 
 
-def _source_items(session: Session, found: Sequence[Source]) -> list[models.SourceItem]:
-    stats = sources.recent_stats(session, datetime.now(UTC), [s.id for s in found])
-    return [models.SourceItem.of(s, stats.get(s.id)) for s in found]
+def _source_items(session: Session, found: Sequence[Subscription]) -> list[models.SourceItem]:
+    if not found:
+        return []
+    ids = [s.source_id for s in found]
+    stats = sources.recent_stats(session, found[0].profile_id, datetime.now(UTC), ids)
+    return [models.SourceItem.of(s, stats.get(s.source_id)) for s in found]
 
 
 def _digest_run(session: Session, day: date | None, run_id: uuid.UUID | None) -> Run:

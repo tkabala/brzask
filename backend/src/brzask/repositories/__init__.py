@@ -19,6 +19,7 @@ from brzask.repositories.profile_articles import ProfileArticleRepository
 from brzask.repositories.runs import RunRepository
 from brzask.repositories.settings import SettingRepository
 from brzask.repositories.sources import SourceRepository
+from brzask.repositories.subscriptions import SubscriptionRepository
 from brzask.repositories.tokens import ApiTokenRepository
 from brzask.repositories.users import UserRepository
 
@@ -37,5 +38,6 @@ __all__ = [
     "RunRepository",
     "SettingRepository",
     "SourceRepository",
+    "SubscriptionRepository",
     "UserRepository",
 ]

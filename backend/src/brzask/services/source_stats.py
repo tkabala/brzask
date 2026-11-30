@@ -74,5 +74,10 @@ def survival(
     return sorted(rows, key=lambda row: (order.index(row.origin), row.adapter or ""))
 
 
-def source_survival(session: Session, now: datetime, age: timedelta = AGE) -> list[Survival]:
-    return survival(SourceRepository(session).records(default_profile(session).id), now, age)
+def source_survival(
+    session: Session, now: datetime, age: timedelta = AGE, *, profile_id: int | None = None
+) -> list[Survival]:
+    """Survival of the profile's sources (default: the default profile's)."""
+    if profile_id is None:
+        profile_id = default_profile(session).id
+    return survival(SourceRepository(session).records(profile_id), now, age)

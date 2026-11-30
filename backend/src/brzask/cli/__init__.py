@@ -10,7 +10,17 @@ from pydantic import ValidationError
 from brzask import __version__
 from brzask.api.app import create_app
 from brzask.api.metrics import prometheus_reader
-from brzask.cli import common, config, interests, notify, profiles, sources, tokens, users
+from brzask.cli import (
+    common,
+    config,
+    interests,
+    notify,
+    profiles,
+    sources,
+    subscriptions,
+    tokens,
+    users,
+)
 from brzask.cli.archive import export_command, import_command
 from brzask.cli.common import (
     ACTOR,
@@ -41,6 +51,7 @@ from brzask.worker import run_worker
 
 app = typer.Typer(no_args_is_help=True, help="Self-hosted daily news digest.")
 app.add_typer(sources.app, name="sources")
+app.add_typer(subscriptions.app, name="subscriptions")
 app.add_typer(interests.app, name="interests")
 app.add_typer(users.app, name="users")
 app.add_typer(tokens.app, name="tokens")

@@ -11,6 +11,7 @@ from brzask.repositories import (
     ProfileArticleRepository,
     RunRepository,
     SourceRepository,
+    SubscriptionRepository,
 )
 from brzask.services.demo import demo_plan, seed_demo
 from brzask.services.demo.__main__ import render
@@ -65,7 +66,7 @@ def test_seeds_the_plan(session: Session) -> None:
     assert sum(d.opened for d in articles.digest_days(40)) == sum(
         1 for a in plan.articles if a.opened_at
     )
-    counts = SourceRepository(session).count_by_status()
+    counts = SubscriptionRepository(session, default_profile(session).id).count_by_status()
     assert counts == {
         SourceStatus.ACTIVE: 11,
         SourceStatus.PENDING: 2,

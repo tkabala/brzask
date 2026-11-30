@@ -23,10 +23,10 @@ from brzask.db.models import (
     Run,
     RunKind,
     RunStatus,
-    Source,
     SourceKind,
     SourceOrigin,
     SourceStatus,
+    Subscription,
 )
 from brzask.mcp.content import cap
 from brzask.repositories.sources import SourceStats
@@ -166,16 +166,17 @@ class SourceItem(BaseModel):
     external: SourceExternal
 
     @classmethod
-    def of(cls, source: Source, stats: SourceStats | None) -> "SourceItem":
+    def of(cls, subscription: Subscription, stats: SourceStats | None) -> "SourceItem":
+        source = subscription.source
         return cls(
             id=source.id,
             url=source.url,
             site_url=source.site_url,
             kind=source.kind,
-            status=source.status,
-            origin=source.origin,
-            origin_detail=source.origin_detail,
-            created_at=source.created_at,
+            status=subscription.view_status,
+            origin=subscription.origin,
+            origin_detail=subscription.origin_detail,
+            created_at=subscription.created_at,
             health=SourceHealth(
                 fetched_at=source.fetched_at,
                 failing_since=source.failing_since,
@@ -190,7 +191,12 @@ class SourceItem(BaseModel):
                 shown=stats.shown if stats else 0,
                 opened=stats.opened if stats else 0,
             ),
-            external=SourceExternal(name=source.name, note=source.note),
+            external=SourceExternal(
+                name=source.name,
+                note=source.health_note
+                if subscription.view_status is SourceStatus.DEAD
+                else subscription.note,
+            ),
         )
 
 

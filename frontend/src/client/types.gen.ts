@@ -218,6 +218,81 @@ export type BriefOut = {
 };
 
 /**
+ * CatalogueChange
+ *
+ * Fields to change; the ones left out (or null) stay as they are.
+ */
+export type CatalogueChange = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Status
+     *
+     * dead stops fetching the feed for every profile; active fetches it again, its past failures forgotten.
+     */
+    status?: 'active' | 'dead' | null;
+    /**
+     * Reason
+     */
+    reason?: string | null;
+};
+
+/**
+ * CatalogueSourceOut
+ */
+export type CatalogueSourceOut = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Url
+     *
+     * Feed URL.
+     */
+    url: string;
+    /**
+     * Site Url
+     */
+    site_url: string | null;
+    kind: SourceKind;
+    /**
+     * dead when the feed no longer works.
+     */
+    status: BrzaskDbModelsSourceHealth;
+    /**
+     * Note
+     *
+     * Why it was marked dead.
+     */
+    note: string | null;
+    /**
+     * Subscribers
+     *
+     * Profiles reading it.
+     */
+    subscribers: number;
+    /**
+     * Fetched At
+     */
+    fetched_at: string | null;
+    /**
+     * Fetch Error
+     */
+    fetch_error: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
  * ChangeOut
  */
 export type ChangeOut = {
@@ -1063,6 +1138,22 @@ export type OpmlReport = {
 };
 
 /**
+ * Page[CatalogueSourceOut]
+ */
+export type PageCatalogueSourceOut = {
+    /**
+     * Items
+     */
+    items: Array<CatalogueSourceOut>;
+    /**
+     * Next Cursor
+     *
+     * Pass as `cursor` for the next page; null on the last page.
+     */
+    next_cursor: string | null;
+};
+
+/**
  * Page[DigestDayOut]
  */
 export type PageDigestDayOut = {
@@ -1433,6 +1524,8 @@ export type SourceActivity = {
 export type SourceChange = {
     /**
      * Name
+     *
+     * The feed's name, the same in every profile; only an admin renames.
      */
     name?: string | null;
     /**
@@ -1452,46 +1545,9 @@ export type SourceChange = {
 /**
  * SourceHealth
  *
- * How fetching the feed goes; the source review marks a long-failing source dead.
+ * Whether a feed in the catalogue still works; the same for every profile.
  */
-export type SourceHealth = {
-    /**
-     * Fetched At
-     *
-     * Last successful fetch.
-     */
-    fetched_at: string | null;
-    /**
-     * Failing Since
-     *
-     * Start of the current failures.
-     */
-    failing_since: string | null;
-    /**
-     * Permanent Failing Since
-     *
-     * Start of the current permanent errors (404, 410, 403, not a feed).
-     */
-    permanent_failing_since: string | null;
-    /**
-     * Failed At
-     *
-     * Last failed fetch.
-     */
-    failed_at: string | null;
-    /**
-     * Fetch Failures
-     *
-     * Failed fetches in a row.
-     */
-    fetch_failures: number;
-    /**
-     * Fetch Error
-     *
-     * Error of the last failed fetch.
-     */
-    fetch_error: string | null;
-};
+export type SourceHealthInput = 'active' | 'dead';
 
 /**
  * SourceKind
@@ -1526,6 +1582,9 @@ export type SourceOut = {
      */
     site_url: string | null;
     kind: SourceKind;
+    /**
+     * dead when the feed no longer works (for every profile), else what this profile does with it.
+     */
     status: SourceStatus;
     origin: SourceOrigin;
     /**
@@ -1544,7 +1603,7 @@ export type SourceOut = {
      * Created At
      */
     created_at: string;
-    health: SourceHealth;
+    health: BrzaskApiSourcesSourceHealth;
     activity: SourceActivity;
 };
 
@@ -1564,6 +1623,8 @@ export type SourceRef = {
 
 /**
  * SourceStatus
+ *
+ * A source as one profile sees it: `dead` from the catalogue, else its subscription.
  */
 export type SourceStatus = 'active' | 'pending' | 'rejected' | 'muted' | 'dead';
 
@@ -1616,6 +1677,57 @@ export type StatusOut = {
  * UserRole
  */
 export type UserRole = 'admin' | 'member';
+
+/**
+ * SourceHealth
+ *
+ * How fetching the feed goes; the source review marks a long-failing source dead.
+ */
+export type BrzaskApiSourcesSourceHealth = {
+    /**
+     * Fetched At
+     *
+     * Last successful fetch.
+     */
+    fetched_at: string | null;
+    /**
+     * Failing Since
+     *
+     * Start of the current failures.
+     */
+    failing_since: string | null;
+    /**
+     * Permanent Failing Since
+     *
+     * Start of the current permanent errors (404, 410, 403, not a feed).
+     */
+    permanent_failing_since: string | null;
+    /**
+     * Failed At
+     *
+     * Last failed fetch.
+     */
+    failed_at: string | null;
+    /**
+     * Fetch Failures
+     *
+     * Failed fetches in a row.
+     */
+    fetch_failures: number;
+    /**
+     * Fetch Error
+     *
+     * Error of the last failed fetch.
+     */
+    fetch_error: string | null;
+};
+
+/**
+ * SourceHealth
+ *
+ * Whether a feed in the catalogue still works; the same for every profile.
+ */
+export type BrzaskDbModelsSourceHealth = 'active' | 'dead';
 
 export type ListDigestsData = {
     body?: never;
@@ -2765,7 +2877,14 @@ export type ChangeInterestResponse = ChangeInterestResponses[keyof ChangeInteres
 
 export type ListSourcesData = {
     body?: never;
-    path?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
     query?: {
         /**
          * Status
@@ -2786,7 +2905,7 @@ export type ListSourcesData = {
          */
         cursor?: string | null;
     };
-    url: '/api/v1/sources';
+    url: '/api/v1/profiles/{slug}/sources';
 };
 
 export type ListSourcesErrors = {
@@ -2799,9 +2918,9 @@ export type ListSourcesErrors = {
      */
     401: unknown;
     /**
-     * Forbidden
+     * Not Found
      */
-    403: unknown;
+    404: unknown;
     /**
      * Unprocessable Content
      */
@@ -2821,9 +2940,16 @@ export type ListSourcesResponse = ListSourcesResponses[keyof ListSourcesResponse
 
 export type AddSourceData = {
     body: NewSource;
-    path?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
     query?: never;
-    url: '/api/v1/sources';
+    url: '/api/v1/profiles/{slug}/sources';
 };
 
 export type AddSourceErrors = {
@@ -2835,10 +2961,6 @@ export type AddSourceErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2866,7 +2988,14 @@ export type AddSourceResponse = AddSourceResponses[keyof AddSourceResponses];
 
 export type ExportSourcesData = {
     body?: never;
-    path?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
     query?: {
         /**
          * Status
@@ -2875,7 +3004,7 @@ export type ExportSourcesData = {
          */
         status?: Array<SourceStatus> | null;
     };
-    url: '/api/v1/sources/opml';
+    url: '/api/v1/profiles/{slug}/sources/opml';
 };
 
 export type ExportSourcesErrors = {
@@ -2884,9 +3013,9 @@ export type ExportSourcesErrors = {
      */
     401: unknown;
     /**
-     * Forbidden
+     * Not Found
      */
-    403: unknown;
+    404: unknown;
     /**
      * Unprocessable Content
      */
@@ -2904,9 +3033,16 @@ export type ExportSourcesResponses = {
 
 export type ImportSourcesData = {
     body: OpmlImport;
-    path?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
     query?: never;
-    url: '/api/v1/sources/opml';
+    url: '/api/v1/profiles/{slug}/sources/opml';
 };
 
 export type ImportSourcesErrors = {
@@ -2919,9 +3055,9 @@ export type ImportSourcesErrors = {
      */
     401: unknown;
     /**
-     * Forbidden
+     * Not Found
      */
-    403: unknown;
+    404: unknown;
     /**
      * Unprocessable Content
      */
@@ -2946,9 +3082,15 @@ export type GetSourceData = {
          * Source Id
          */
         source_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/sources/{source_id}';
+    url: '/api/v1/profiles/{slug}/sources/{source_id}';
 };
 
 export type GetSourceErrors = {
@@ -2956,10 +3098,6 @@ export type GetSourceErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2988,9 +3126,15 @@ export type ChangeSourceData = {
          * Source Id
          */
         source_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/sources/{source_id}';
+    url: '/api/v1/profiles/{slug}/sources/{source_id}';
 };
 
 export type ChangeSourceErrors = {
@@ -3030,6 +3174,112 @@ export type ChangeSourceResponses = {
 };
 
 export type ChangeSourceResponse = ChangeSourceResponses[keyof ChangeSourceResponses];
+
+export type ListCatalogueData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Status
+         *
+         * Only these.
+         */
+        status?: Array<SourceHealthInput> | null;
+        /**
+         * Limit
+         *
+         * Items per page.
+         */
+        limit?: number;
+        /**
+         * Cursor
+         *
+         * `next_cursor` of the previous page; leave out for the first page.
+         */
+        cursor?: string | null;
+    };
+    url: '/api/v1/sources';
+};
+
+export type ListCatalogueErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type ListCatalogueError = ListCatalogueErrors[keyof ListCatalogueErrors];
+
+export type ListCatalogueResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageCatalogueSourceOut;
+};
+
+export type ListCatalogueResponse = ListCatalogueResponses[keyof ListCatalogueResponses];
+
+export type ChangeCatalogueSourceData = {
+    body: CatalogueChange;
+    path: {
+        /**
+         * Source Id
+         */
+        source_id: number;
+    };
+    query?: never;
+    url: '/api/v1/sources/{source_id}';
+};
+
+export type ChangeCatalogueSourceErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Conflict
+     */
+    409: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type ChangeCatalogueSourceError = ChangeCatalogueSourceErrors[keyof ChangeCatalogueSourceErrors];
+
+export type ChangeCatalogueSourceResponses = {
+    /**
+     * Successful Response
+     */
+    200: CatalogueSourceOut;
+};
+
+export type ChangeCatalogueSourceResponse = ChangeCatalogueSourceResponses[keyof ChangeCatalogueSourceResponses];
 
 export type ListChangesData = {
     body?: never;

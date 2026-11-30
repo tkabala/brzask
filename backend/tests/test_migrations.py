@@ -69,6 +69,11 @@ def test_constraints_from_the_models_exist(empty_database_url: str, engine: Engi
     assert "uq_users_lower_username" in indexes
     unique = {c["name"] for c in inspect(engine).get_unique_constraints("api_tokens")}
     assert "uq_api_tokens_user_id_name" in unique
+    checks = {check["name"] for check in inspect(engine).get_check_constraints("subscriptions")}
+    assert {
+        "ck_subscriptions_subscription_status",
+        "ck_subscriptions_subscription_origin",
+    } <= checks
 
 
 def test_downgrade_and_upgrade_again(empty_database_url: str, engine: Engine) -> None:
@@ -282,6 +287,96 @@ def test_profiles_downgrade_refuses_a_second_profile(
     with engine.connect() as connection:
         opened = connection.execute(text("SELECT opened_at IS NOT NULL FROM articles")).scalar()
     assert opened is True
+
+
+def test_source_status_moves_to_the_owners_subscription(
+    empty_database_url: str, engine: Engine
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "ef8ab28d56f3")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO sources (name, url, status, origin, origin_detail, note) VALUES "
+                "('A', 'https://a.example/feed', 'active', 'manual', NULL, NULL), "
+                "('M', 'https://m.example/feed', 'muted', 'manual', NULL, 'too loud'), "
+                "('P', 'https://p.example/feed', 'pending', 'discovery', 'llm-online: AI', "
+                "'fits'), "
+                "('R', 'https://r.example/feed', 'rejected', 'visited', NULL, 'off topic'), "
+                "('D', 'https://d.example/feed', 'dead', 'opml', NULL, 'marked dead: 404')"
+            )
+        )
+        connection.execute(
+            text("INSERT INTO articles (link, title) VALUES ('https://a.example/1', 'A')")
+        )
+        connection.execute(
+            text(
+                "INSERT INTO article_briefs (article_id, gist, points, caveats, chapters, "
+                "basis, model) SELECT id, 'g', '[]', '[]', '[]', 'full_text', 'm' FROM articles"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        main = connection.execute(text("SELECT id FROM profiles")).scalar_one()
+        rows = connection.execute(
+            text(
+                "SELECT s.name, s.status, s.health_note, sub.profile_id, sub.status, "
+                "sub.origin, sub.origin_detail, sub.note FROM sources s "
+                "JOIN subscriptions sub ON sub.source_id = s.id ORDER BY s.name"
+            )
+        ).all()
+        assert [tuple(row) for row in rows] == [
+            ("A", "active", None, main, "active", "manual", None, None),
+            ("D", "dead", "marked dead: 404", main, "active", "opml", None, None),
+            ("M", "active", None, main, "muted", "manual", None, "too loud"),
+            ("P", "active", None, main, "pending", "discovery", "llm-online: AI", "fits"),
+            ("R", "active", None, main, "rejected", "visited", None, "off topic"),
+        ]
+        language = connection.execute(text("SELECT language FROM article_briefs")).scalar_one()
+        assert language == "en"
+    columns = {column["name"] for column in inspect(engine).get_columns("sources")}
+    assert {"origin", "origin_detail", "note"}.isdisjoint(columns)
+
+
+def test_subscriptions_downgrade_refuses_a_second_profiles_subscription(
+    empty_database_url: str, engine: Engine
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "head")
+    with engine.begin() as connection:
+        connection.execute(
+            text("INSERT INTO profiles (user_id, slug, name) SELECT id, 'fun', 'Fun' FROM users")
+        )
+        connection.execute(
+            text(
+                "INSERT INTO sources (name, url, status) "
+                "VALUES ('M', 'https://m.example/f', 'active')"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO subscriptions (profile_id, source_id, status, origin, note) "
+                "SELECT p.id, s.id, 'muted', 'manual', 'quiet' FROM profiles p, sources s"
+            )
+        )
+
+    with pytest.raises(RuntimeError, match="subscribed in more than one profile"):
+        command.downgrade(config, "ef8ab28d56f3")
+
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "DELETE FROM subscriptions WHERE profile_id = "
+                "(SELECT id FROM profiles WHERE slug = 'fun')"
+            )
+        )
+        connection.execute(text("DELETE FROM profiles WHERE slug = 'fun'"))
+    command.downgrade(config, "ef8ab28d56f3")
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT status, origin, note FROM sources")).one()
+    assert tuple(row) == ("muted", "manual", "quiet")
 
 
 def test_cli_migrate_uses_the_database_settings(

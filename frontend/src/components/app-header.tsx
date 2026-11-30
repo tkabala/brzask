@@ -24,11 +24,11 @@ const PROFILE_NAV = [
   ['/p/$profile/search', 'search'],
   ['/p/$profile/interests', 'interests'],
   ['/p/$profile/deep-dives', 'deepDives'],
+  ['/p/$profile/sources', 'sources'],
 ] as const
 
 // Shared by every profile; only admins change them.
 const ADMIN_NAV = [
-  ['/sources', 'sources'],
   ['/changes', 'changes'],
   ['/status', 'status'],
 ] as const

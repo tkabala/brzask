@@ -28,9 +28,12 @@ from brzask.db.models import (
     RunKind,
     RunStatus,
     Source,
+    SourceHealth,
     SourceKind,
     SourceOrigin,
     SourceStatus,
+    Subscription,
+    SubscriptionStatus,
     User,
     UserRole,
 )
@@ -134,12 +137,60 @@ class Factories:
         status: SourceStatus = SourceStatus.ACTIVE,
         kind: SourceKind = SourceKind.FEED,
         origin: SourceOrigin = SourceOrigin.MANUAL,
+        origin_detail: str | None = None,
+        note: str | None = None,
+        profile: Profile | None = None,
+        subscribe: bool = True,
         **fields: Any,
     ) -> Source:
+        """A feed of the catalogue, and (unless `subscribe` is False) a subscription of
+        `profile` (default: the default profile) with `status`; `dead` makes the feed
+        dead and the subscription active."""
         n = next(self._sequence)
         fields.setdefault("url", f"https://source-{n}.example/feed.xml")
+        dead = status is SourceStatus.DEAD
+        source = self._add(
+            Source(
+                name=name or f"Source {n}",
+                status=SourceHealth.DEAD if dead else SourceHealth.ACTIVE,
+                health_note=note if dead else None,
+                kind=kind,
+                **fields,
+            )
+        )
+        if subscribe:
+            subscription = self.subscription(
+                profile or self.default_profile(),
+                source,
+                SubscriptionStatus.ACTIVE if dead else SubscriptionStatus(status.value),
+                origin=origin,
+                origin_detail=origin_detail,
+                note=None if dead else note,
+            )
+            if "created_at" in fields:  # subscribed when the feed was added
+                subscription.created_at = fields["created_at"]
+                self.session.flush()
+        return source
+
+    def subscription(
+        self,
+        profile: Profile,
+        source: Source,
+        status: SubscriptionStatus = SubscriptionStatus.ACTIVE,
+        *,
+        origin: SourceOrigin = SourceOrigin.MANUAL,
+        origin_detail: str | None = None,
+        note: str | None = None,
+    ) -> Subscription:
         return self._add(
-            Source(name=name or f"Source {n}", status=status, kind=kind, origin=origin, **fields)
+            Subscription(
+                profile_id=profile.id,
+                source_id=source.id,
+                status=status,
+                origin=origin,
+                origin_detail=origin_detail,
+                note=note,
+            )
         )
 
     def interest(
@@ -349,3 +400,16 @@ def viewed(article: Article, **fields: Any) -> ProfileArticle:
     """`article` as a profile sees it, without the database: `fields` are per-reader
     (`digest_title`, `summary`, `state`, ...)."""
     return ProfileArticle(profile_id=1, article_id=article.id, article=article, **fields)
+
+
+def subscription_of(
+    session: Session, source: Source, profile: Profile | None = None
+) -> Subscription:
+    """`source`'s subscription in `profile` (default: the default profile)."""
+    from brzask.services.profiles import default_profile
+
+    profile_id = (profile or default_profile(session)).id
+    found = session.get(Subscription, (profile_id, source.id))
+    if found is None:
+        raise LookupError(f"no subscription to {source.name} in profile {profile_id}")
+    return found

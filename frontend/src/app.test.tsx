@@ -335,7 +335,7 @@ describe('profiles', () => {
     })
   })
 
-  it('members do not see the admin screens', async () => {
+  it('members see their sources but not the admin screens', async () => {
     fakeApi({
       'GET /api/v1/auth/session': () => json({ ...loggedIn, user: 'bob', role: 'member' }),
       'GET /api/v1/me': () => json(me('member', ['main'])),
@@ -344,7 +344,8 @@ describe('profiles', () => {
     renderApp()
 
     await screen.findByRole('link', { name: 'Archive' })
-    expect(screen.queryByRole('link', { name: 'Sources' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Sources' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Changes' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Status' })).toBeNull()
   })
 })

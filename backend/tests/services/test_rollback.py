@@ -5,7 +5,14 @@ import pytest
 from sqlalchemy.orm import Session
 
 from brzask.clients.feed_finder import FoundFeed
-from brzask.db.models import Change, ChangeStatus, SourceOrigin, SourceStatus
+from brzask.db.models import (
+    Change,
+    ChangeStatus,
+    SourceHealth,
+    SourceOrigin,
+    SourceStatus,
+    SubscriptionStatus,
+)
 from brzask.repositories import ChangeRepository, SettingRepository, SourceRepository
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 from brzask.services.interests import add_interest, edit_interest
@@ -22,12 +29,13 @@ from brzask.services.sources import (
     add_source,
     change_status,
     enable_source,
+    mark_dead,
     mute_source,
     propose_source,
     rename_source,
     set_note,
 )
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 
 NOW = datetime(2026, 11, 8, 7, tzinfo=UTC)
 FUTURE = NOW + timedelta(days=3)
@@ -55,12 +63,15 @@ def change_count(session: Session) -> int:
 
 def test_rolling_back_a_mute(session: Session, make: Factories) -> None:
     source = make.source(note="was fine", fetch_failures=3, fetch_error="HTTP 500")
-    mute_source(session, str(source.id), actor="user", reason="noisy")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user", reason="noisy")
     original = last_change(session)
 
     new = rollback_change(session, original.id, NOW, actor="user", reason="too eager")
 
-    assert (source.status, source.note) == (SourceStatus.ACTIVE, "was fine")
+    assert (
+        subscription_of(session, source).view_status,
+        subscription_of(session, source).note,
+    ) == (SourceStatus.ACTIVE, "was fine")
     assert (source.fetch_failures, source.fetch_error) == (0, None)
     assert (original.status, original.decided_at) == (ChangeStatus.REVERTED, NOW)
     assert (new.action, new.entity_type, new.entity_id) == (
@@ -77,7 +88,7 @@ def test_rolling_back_a_mute(session: Session, make: Factories) -> None:
 
 def test_a_reason_is_optional(session: Session, make: Factories) -> None:
     source = make.source()
-    mute_source(session, str(source.id), actor="user")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user")
     original = last_change(session)
 
     new = rollback_change(session, original.id, NOW, actor="user")
@@ -85,11 +96,21 @@ def test_a_reason_is_optional(session: Session, make: Factories) -> None:
     assert new.reason == f"rollback of change {original.id}"
 
 
+def test_rolling_back_a_dead_mark_fetches_the_feed_again(session: Session, make: Factories) -> None:
+    source = make.source(fetch_failures=5)
+    mark_dead(session, source, actor="pipeline:review", note="404 for weeks")
+    original = last_change(session)
+    assert original.action == "source.dead"
+
+    rollback_change(session, original.id, NOW, actor="user")
+
+    assert (source.status, source.fetch_failures) == (SourceHealth.ACTIVE, 0)
+
+
 @pytest.mark.parametrize(
     ("start", "target", "action"),
     [
         (SourceStatus.MUTED, SourceStatus.ACTIVE, "source.enable"),
-        (SourceStatus.ACTIVE, SourceStatus.DEAD, "source.dead"),
         (SourceStatus.ACTIVE, SourceStatus.REJECTED, "source.reject"),
     ],
 )
@@ -101,32 +122,44 @@ def test_rolling_back_other_status_changes(
     action: str,
 ) -> None:
     source = make.source(status=start, note="earlier")
-    change_status(session, source, target, actor="user", reason="now")
+    change_status(
+        session,
+        subscription_of(session, source),
+        SubscriptionStatus(target.value),
+        actor="user",
+        reason="now",
+    )
     original = last_change(session)
     assert original.action == action
 
     rollback_change(session, original.id, NOW, actor="user")
 
-    assert (source.status, source.note) == (start, "earlier")
+    assert (
+        subscription_of(session, source).view_status,
+        subscription_of(session, source).note,
+    ) == (start, "earlier")
 
 
 def test_row_without_a_note_clears_it(session: Session, make: Factories) -> None:
     source = make.source()
-    mute_source(session, str(source.id), actor="user", reason="noisy")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user", reason="noisy")
     original = last_change(session)
     original.before = {"status": "active"}
     session.flush()
 
     rollback_change(session, original.id, NOW, actor="user")
 
-    assert (source.status, source.note) == (SourceStatus.ACTIVE, None)
+    assert (
+        subscription_of(session, source).view_status,
+        subscription_of(session, source).note,
+    ) == (SourceStatus.ACTIVE, None)
 
 
 def test_stale_status_is_refused(session: Session, make: Factories) -> None:
     source = make.source()
-    mute_source(session, str(source.id), actor="user")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user")
     original = last_change(session)
-    enable_source(session, str(source.id), actor="user")
+    enable_source(session, default_profile(session).id, str(source.id), actor="user")
     count = change_count(session)
 
     with pytest.raises(ConflictError, match="status"):
@@ -138,14 +171,17 @@ def test_stale_status_is_refused(session: Session, make: Factories) -> None:
 
 def test_a_note_edited_since_a_status_change_is_kept(session: Session, make: Factories) -> None:
     source = make.source(note="was fine")
-    mute_source(session, str(source.id), actor="user", reason="noisy")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user", reason="noisy")
     original = last_change(session)
-    set_note(session, source, "keep for the release notes", actor="user")
+    set_note(session, subscription_of(session, source), "keep for the release notes", actor="user")
 
     with pytest.raises(ConflictError, match="note"):
         rollback_change(session, original.id, NOW, actor="user")
 
-    assert (source.status, source.note) == (SourceStatus.MUTED, "keep for the release notes")
+    assert (
+        subscription_of(session, source).view_status,
+        subscription_of(session, source).note,
+    ) == (SourceStatus.MUTED, "keep for the release notes")
     assert original.status is ChangeStatus.APPLIED
 
 
@@ -189,11 +225,14 @@ def test_later_change_to_another_field_does_not_block(session: Session, make: Fa
     source = make.source("Old")
     rename_source(session, source, "New", actor="user")
     original = last_change(session)
-    mute_source(session, str(source.id), actor="user")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user")
 
     rollback_change(session, original.id, NOW, actor="user")
 
-    assert (source.name, source.status) == ("Old", SourceStatus.MUTED)
+    assert (source.name, subscription_of(session, source).view_status) == (
+        "Old",
+        SourceStatus.MUTED,
+    )
 
 
 # --- refusals --------------------------------------------------------------------
@@ -201,7 +240,7 @@ def test_later_change_to_another_field_does_not_block(session: Session, make: Fa
 
 def test_second_rollback_is_refused(session: Session, make: Factories) -> None:
     source = make.source()
-    mute_source(session, str(source.id), actor="user")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user")
     original = last_change(session)
     rollback_change(session, original.id, NOW, actor="user")
 
@@ -211,7 +250,7 @@ def test_second_rollback_is_refused(session: Session, make: Factories) -> None:
 
 def test_a_rollback_cannot_be_rolled_back(session: Session, make: Factories) -> None:
     source = make.source()
-    mute_source(session, str(source.id), actor="user")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user")
     new = rollback_change(session, last_change(session).id, NOW, actor="user")
 
     with pytest.raises(ServiceError, match="make the change again"):
@@ -245,7 +284,7 @@ def test_id_beyond_bigint(session: Session) -> None:
 
 def test_deleted_source_is_refused(session: Session, make: Factories) -> None:
     source = make.source()
-    mute_source(session, str(source.id), actor="user")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user")
     original = last_change(session)
     session.delete(source)
     session.flush()
@@ -262,7 +301,7 @@ def test_incomplete_record_is_refused(
     session: Session, make: Factories, broken: dict[str, Any]
 ) -> None:
     source = make.source()
-    mute_source(session, str(source.id), actor="user")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user")
     original = last_change(session)
     for field, value in broken.items():
         setattr(original, field, value)
@@ -296,9 +335,10 @@ def test_refused_actions(session: Session, action: str, message: str) -> None:
 URL = "https://a.example/feed.xml"
 
 
-def propose(session: Session, status: SourceStatus) -> Any:
+def propose(session: Session, status: SubscriptionStatus) -> Any:
     return propose_source(
         session,
+        default_profile(session).id,
         FoundFeed(url=URL, title="A", site_url="https://a.example"),
         status=status,
         origin=SourceOrigin.DISCOVERY,
@@ -307,12 +347,12 @@ def propose(session: Session, status: SourceStatus) -> Any:
 
 
 def test_rolling_back_an_added_source_mutes_it(session: Session) -> None:
-    source = add_source(session, URL, actor="user", name="A")
+    source = add_source(session, default_profile(session).id, URL, actor="user", name="A")
     original = last_change(session)
 
     new = rollback_change(session, original.id, NOW, actor="user")
 
-    assert source.status is SourceStatus.MUTED
+    assert source.status is SubscriptionStatus.MUTED
     assert source.note == f"rolled back (change {original.id})"
     assert new.action == "source.add.rollback"
     assert new.before is not None and new.after is not None
@@ -320,46 +360,46 @@ def test_rolling_back_an_added_source_mutes_it(session: Session) -> None:
 
 
 def test_rolling_back_a_discovered_active_source_mutes_it(session: Session) -> None:
-    source = propose(session, SourceStatus.ACTIVE)
+    source = propose(session, SubscriptionStatus.ACTIVE)
     original = last_change(session)
     assert original.action == "source.add"
 
     rollback_change(session, original.id, NOW, actor="user")
 
-    assert source.status is SourceStatus.MUTED
+    assert source.view_status is SourceStatus.MUTED
 
 
 def test_rolling_back_a_proposal_rejects_it(session: Session) -> None:
-    source = propose(session, SourceStatus.PENDING)
+    source = propose(session, SubscriptionStatus.PENDING)
     original = last_change(session)
 
     rollback_change(session, original.id, NOW, actor="user")
 
-    assert source.status is SourceStatus.REJECTED
-    assert SourceRepository(session).get_by_url(URL) is source
+    assert source.view_status is SourceStatus.REJECTED
+    assert SourceRepository(session).get_by_url(URL) is source.source
 
 
 def test_rename_does_not_block_undoing_an_add(session: Session) -> None:
-    source = add_source(session, URL, actor="user", name="A")
+    source = add_source(session, default_profile(session).id, URL, actor="user", name="A")
     original = last_change(session)
-    rename_source(session, source, "B", actor="user")
+    rename_source(session, source.source, "B", actor="user")
 
     rollback_change(session, original.id, NOW, actor="user")
 
-    assert (source.name, source.status) == ("B", SourceStatus.MUTED)
+    assert (source.source.name, source.status) == ("B", SubscriptionStatus.MUTED)
 
 
 def test_muted_since_add_is_refused(session: Session) -> None:
-    source = add_source(session, URL, actor="user", name="A")
+    source = add_source(session, default_profile(session).id, URL, actor="user", name="A")
     original = last_change(session)
-    mute_source(session, str(source.id), actor="user")
+    mute_source(session, default_profile(session).id, str(source.source_id), actor="user")
 
     with pytest.raises(ConflictError, match="status"):
         rollback_change(session, original.id, NOW, actor="user")
 
 
 def test_source_created_rejected_is_refused(session: Session) -> None:
-    propose(session, SourceStatus.REJECTED)
+    propose(session, SubscriptionStatus.REJECTED)
     original = last_change(session)
 
     with pytest.raises(ServiceError, match="sources enable"):
@@ -619,9 +659,9 @@ def test_describe_a_field_set_to_nothing() -> None:
 
 def test_list_changes_filters(session: Session, make: Factories) -> None:
     first, second = make.source(), make.source()
-    mute_source(session, str(first.id), actor="user")
+    mute_source(session, default_profile(session).id, str(first.id), actor="user")
     original = last_change(session)
-    mute_source(session, str(second.id), actor="user")
+    mute_source(session, default_profile(session).id, str(second.id), actor="user")
     rollback_change(session, original.id, NOW, actor="user")
 
     assert [c.id for c in list_changes(session, limit=1, status=ChangeStatus.REVERTED)] == [
@@ -682,7 +722,7 @@ def test_rename_with_a_malformed_name_is_refused(
 
 def test_status_with_a_malformed_note_is_refused(session: Session, make: Factories) -> None:
     source = make.source()
-    mute_source(session, str(source.id), actor="user")
+    mute_source(session, default_profile(session).id, str(source.id), actor="user")
     original = last_change(session)
     original.before = {"status": "active", "note": ["x"]}
     session.flush()
@@ -690,11 +730,11 @@ def test_status_with_a_malformed_note_is_refused(session: Session, make: Factori
     with pytest.raises(ServiceError, match="incomplete"):
         rollback_change(session, original.id, NOW, actor="user")
 
-    assert source.status is SourceStatus.MUTED
+    assert subscription_of(session, source).view_status is SourceStatus.MUTED
 
 
 def test_source_id_beyond_bigint_is_refused(session: Session, make: Factories) -> None:
-    mute_source(session, str(make.source().id), actor="user")
+    mute_source(session, default_profile(session).id, str(make.source().id), actor="user")
     original = last_change(session)
     original.entity_id = TOO_BIG
     session.flush()
@@ -747,13 +787,13 @@ def test_interest_update_with_malformed_values_is_refused(
 
 def test_rolling_back_a_note(session: Session, make: Factories) -> None:
     source = make.source("Blog")
-    set_note(session, source, "first", actor="user")
-    set_note(session, source, "second", actor="user")
+    set_note(session, subscription_of(session, source), "first", actor="user")
+    set_note(session, subscription_of(session, source), "second", actor="user")
     original = last_change(session)
 
     new = rollback_change(session, original.id, NOW, actor="user")
 
-    assert source.note == "first"
+    assert subscription_of(session, source).note == "first"
     assert (new.action, new.before, new.after) == (
         "source.note.rollback",
         {"note": "second"},
@@ -763,9 +803,9 @@ def test_rolling_back_a_note(session: Session, make: Factories) -> None:
 
 def test_note_rollback_refused_after_another_note(session: Session, make: Factories) -> None:
     source = make.source("Blog")
-    set_note(session, source, "first", actor="user")
+    set_note(session, subscription_of(session, source), "first", actor="user")
     original = last_change(session)
-    set_note(session, source, "second", actor="user")
+    set_note(session, subscription_of(session, source), "second", actor="user")
 
     with pytest.raises(ConflictError, match="note is now 'second'"):
         rollback_change(session, original.id, NOW, actor="user")

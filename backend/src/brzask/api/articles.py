@@ -121,7 +121,9 @@ def get_article(
     session: DbSession, profile: CurrentProfile, config: AuthConfig, article_id: Id
 ) -> ArticleOut:
     article = digests.get_article(session, profile.id, article_id)
-    return ArticleOut.of(article, config, article_id in digests.briefed(session, [article]))
+    return ArticleOut.of(
+        article, config, article_id in digests.briefed(session, article.profile_id, [article])
+    )
 
 
 @router.get(

@@ -3,10 +3,10 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Change, ChangeStatus, SourceStatus
+from brzask.db.models import Change, ChangeStatus, SubscriptionStatus
 from brzask.services import proposals
 from brzask.services.sources import change_status, rename_source
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 
 AGENT = "agent:claude"
 
@@ -15,7 +15,13 @@ def propose_mute(session: Session, make: Factories, name: str = "Blog") -> Chang
     source = make.source(name, note="fine")
     change = proposals.propose(
         session,
-        lambda: change_status(session, source, SourceStatus.MUTED, actor=AGENT, reason="noisy"),
+        lambda: change_status(
+            session,
+            subscription_of(session, source),
+            SubscriptionStatus.MUTED,
+            actor=AGENT,
+            reason="noisy",
+        ),
     )
     assert change is not None
     session.commit()
@@ -27,7 +33,12 @@ def test_lists_waiting_proposals_oldest_first(
 ) -> None:
     first = propose_mute(session, make, "Blog")
     second = propose_mute(session, make, "News")
-    change_status(session, make.source("Other"), SourceStatus.MUTED, actor="user")
+    change_status(
+        session,
+        subscription_of(session, make.source("Other")),
+        SubscriptionStatus.MUTED,
+        actor="user",
+    )
     session.commit()
 
     body = client.get("/api/v1/changes").json()

@@ -39,12 +39,12 @@ from brzask.clients.web_search import WebSearch, WebSearchError, build_web_searc
 from brzask.concurrency import ContextThreadPoolExecutor
 from brzask.config import get_settings
 from brzask.config.settings import BudgetSettings
-from brzask.db.models import SourceOrigin, SourceStatus
+from brzask.db.models import SourceOrigin, SubscriptionStatus
 from brzask.log import get_logger
-from brzask.repositories import ArticleRepository, SourceRepository
+from brzask.repositories import ArticleRepository, SourceRepository, SubscriptionRepository
 from brzask.services.budget import check_budget
 from brzask.services.digest.ranking import interest_context
-from brzask.services.runs import RunContext, SkipRunError
+from brzask.services.runs import RunContext, SkipRunError, require_profile
 from brzask.services.sources import propose_source
 from brzask.services.visited import FindsFeeds, known_hosts
 from brzask.urls import feed_key, host_matches, host_of, item_key
@@ -145,7 +145,7 @@ class Candidate:
 @dataclass(frozen=True, slots=True)
 class Verdict:
     candidate: Candidate
-    status: SourceStatus
+    status: SubscriptionStatus
     scores: dict[str, float] | None  # by question; None when the judge gave no verdict
     reason: str
 
@@ -274,12 +274,12 @@ def judge_state(candidate: Candidate, interests: Sequence[dict[str, Any]]) -> di
     }
 
 
-def status_for(fit: float, substance: float) -> SourceStatus:
+def status_for(fit: float, substance: float) -> SubscriptionStatus:
     if fit >= ENABLE_FIT and substance >= ENABLE_SUBSTANCE:
-        return SourceStatus.ACTIVE
+        return SubscriptionStatus.ACTIVE
     if fit < REJECT_FIT:
-        return SourceStatus.REJECTED
-    return SourceStatus.PENDING
+        return SubscriptionStatus.REJECTED
+    return SubscriptionStatus.PENDING
 
 
 def judge_feed(
@@ -295,7 +295,9 @@ def judge_feed(
         )
     except JudgeError as error:
         log.warning("feed not judged", url=candidate.feed.url, error=str(error))
-        return Verdict(candidate, SourceStatus.PENDING, None, "no usable verdict from the judge")
+        return Verdict(
+            candidate, SubscriptionStatus.PENDING, None, "no usable verdict from the judge"
+        )
     scores = {name: round(judgement.score(name).score, 2) for name in QUESTIONS}
     fit, substance = scores["interest_fit"], scores["substance"]
     reason = f"interest fit {fit:g}/3, substance {substance:g}/2"
@@ -321,11 +323,16 @@ def discover_sources(
     now = context.started_at
     with context.sessions.begin() as session:
         state = check_budget(session, now, budget, timezone) if budget is not None else None
-        interests = interest_context(session, context.profile_id)
-        sources = SourceRepository(session).find()
-        known_urls = {feed_key(source.url) for source in sources}
-        known_sites = known_hosts([s.url for s in sources] + [s.site_url for s in sources])
-        names = {source.id: source.name for source in sources}
+        profile_id = require_profile(context)
+        interests = interest_context(session, profile_id)
+        catalogue = SourceRepository(session).find()
+        # What the profile already has, whatever its status, is never proposed again;
+        # a feed only other profiles read is proposed from the catalogue.
+        mine = [sub.source for sub in SubscriptionRepository(session, profile_id).find()]
+        known_urls = {feed_key(source.url) for source in mine}
+        known_sites = known_hosts([s.url for s in mine] + [s.site_url for s in mine])
+        in_catalogue = {feed_key(source.url) for source in catalogue}
+        names = {source.id: source.name for source in catalogue}
         known = known_items(ArticleRepository(session).links_by_source(now - KNOWN_ITEMS_WINDOW))
     if not interests:
         raise SkipRunError("no active interests")
@@ -352,12 +359,16 @@ def discover_sources(
     with context.stage("resolve"), ContextThreadPoolExecutor(max_workers=WORKERS) as pool:
         found = list(pool.map(lambda p: _resolve(finder, p.url), proposed))
     candidates: list[Candidate] = []
+    from_catalogue: list[Candidate] = []
     feed_urls = set(known_urls)
     for proposal, feed in zip(proposed, found, strict=True):
         # The same feed can come back for two proposals, or be a source already.
         if feed is not None and feed_key(feed.url) not in feed_urls:
             feed_urls.add(feed_key(feed.url))
-            candidates.append(to_candidate(proposal, feed, now))
+            candidate = to_candidate(proposal, feed, now)
+            # Another profile reads it: judged by its readers already, so only proposed.
+            group = from_catalogue if feed_key(feed.url) in in_catalogue else candidates
+            group.append(candidate)
     active: list[Candidate] = []
     copies: list[Verdict] = []
     for candidate in (c for c in candidates if c.recent_count != 0):
@@ -367,7 +378,7 @@ def discover_sources(
             continue
         reason = f"same items as source {source_id} ({names.get(source_id, 'unknown')})"
         log.info("feed copies a known source", url=candidate.feed.url, source_id=source_id)
-        copies.append(Verdict(candidate, SourceStatus.REJECTED, None, reason))
+        copies.append(Verdict(candidate, SubscriptionStatus.REJECTED, None, reason))
 
     with context.stage("judge"), ContextThreadPoolExecutor(max_workers=WORKERS) as pool:
         verdicts = list(pool.map(lambda c: judge_feed(c, judge, interests, context.usage), active))
@@ -379,9 +390,22 @@ def discover_sources(
     if not context.dry_run:
         with context.sessions.begin() as session:
             for verdict in verdicts:
-                _store(session, verdict, search.name, f"discovery judge: {verdict.reason}")
+                _store(
+                    session, profile_id, verdict, search.name, f"discovery judge: {verdict.reason}"
+                )
             for verdict in copies:
-                _store(session, verdict, search.name, f"discovery: {verdict.reason}")
+                _store(session, profile_id, verdict, search.name, f"discovery: {verdict.reason}")
+            for candidate in from_catalogue:
+                propose_source(
+                    session,
+                    profile_id,
+                    candidate.feed,
+                    status=SubscriptionStatus.PENDING,
+                    origin=SourceOrigin.DISCOVERY,
+                    actor=ACTOR,
+                    origin_detail=f"catalogue: {candidate.proposal.interest}",
+                    note="discovery: another profile reads this feed",
+                )
 
     context.stats.update(
         {
@@ -389,6 +413,7 @@ def discover_sources(
             "failed_searches": failed_searches,
             "proposed": len(proposed),
             "resolved": len(candidates),
+            "from_catalogue": [c.feed.url for c in from_catalogue],
             "inactive": [c.feed.url for c in candidates if c.recent_count == 0],
             "duplicates": [{"url": v.candidate.feed.url, "reason": v.reason} for v in copies],
             "judged": len(verdicts),
@@ -398,7 +423,11 @@ def discover_sources(
                     for v in verdicts
                     if v.status is status
                 ]
-                for status in (SourceStatus.ACTIVE, SourceStatus.PENDING, SourceStatus.REJECTED)
+                for status in (
+                    SubscriptionStatus.ACTIVE,
+                    SubscriptionStatus.PENDING,
+                    SubscriptionStatus.REJECTED,
+                )
             },
         }
     )
@@ -441,10 +470,11 @@ def _resolve(finder: FindsSourceFeeds, url: str) -> FoundFeed | None:
     return finder.upstream(found) if found is not None else None
 
 
-def _store(session: Session, verdict: Verdict, adapter: str, note: str) -> None:
+def _store(session: Session, profile_id: int, verdict: Verdict, adapter: str, note: str) -> None:
     candidate = verdict.candidate
     propose_source(
         session,
+        profile_id,
         candidate.feed,
         status=verdict.status,
         origin=SourceOrigin.DISCOVERY,

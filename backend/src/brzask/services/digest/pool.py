@@ -13,7 +13,7 @@ from typing import Protocol
 from sqlalchemy.orm import Session
 
 from brzask.clients.feeds import FeedEntry, FeedRequest, FeedResult, FetchStatus
-from brzask.db.models import Article, Source, SourceKind, SourceStatus
+from brzask.db.models import Article, Source, SourceKind
 from brzask.log import get_logger
 from brzask.repositories import ArticleRepository, ProfileArticleRepository, SourceRepository
 from brzask.repositories.articles import NewArticle
@@ -218,7 +218,7 @@ def gather_candidates(context: RunContext, fetcher: FeedReader) -> list[Candidat
     with context.sessions.begin() as session:
         sources = {
             source.id: FeedSource.of(source)
-            for source in SourceRepository(session).find(SourceStatus.ACTIVE)
+            for source in SourceRepository(session).fetched([context.profile_id])
         }
         articles = ProfileArticleRepository(session, context.profile_id)
         # A repeat of a shown article is as good as shown: the same link from a

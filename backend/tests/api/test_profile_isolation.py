@@ -41,12 +41,14 @@ def alices(session: Session, make: Factories) -> dict[str, int]:
     """Rows in the owner's `main`: what nobody else may reach."""
     owner = make.owner()
     make.profile(owner, "alices")
-    article = make.article(make.source(), digest_date=date(2026, 11, 30))
+    source = make.source()
+    article = make.article(source, digest_date=date(2026, 11, 30))
     dive = make.deep_dive(article, status=DeepDiveStatus.DONE, finished_at=datetime.now(UTC))
     message = make.answer(article, datetime.now(UTC))
     interest = make.interest("Rust")
     session.add(
         ArticleBrief(
+            language="en",
             article_id=article.id,
             gist="The gist.",
             points=["one"],
@@ -63,6 +65,7 @@ def alices(session: Session, make: Factories) -> dict[str, int]:
         "dive_id": dive.id,
         "message_id": message.id,
         "interest_id": interest.id,
+        "source_id": source.id,
     }
 
 

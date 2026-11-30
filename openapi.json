@@ -2326,7 +2326,7 @@
         }
       }
     },
-    "/api/v1/sources": {
+    "/api/v1/profiles/{slug}/sources": {
       "get": {
         "tags": [
           "sources"
@@ -2343,6 +2343,18 @@
           }
         ],
         "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          },
           {
             "name": "status",
             "in": "query",
@@ -2430,8 +2442,8 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -2458,7 +2470,7 @@
           "sources"
         ],
         "summary": "Add a source",
-        "description": "Looks up the feed of the page, then reads it from the next digest on.\n\n404 when the page has no RSS or Atom feed, 409 when it is already a source\n(whatever its status: enable a muted or rejected one instead).",
+        "description": "Looks up the feed of the page, then reads it from the next digest on.\n\nA feed another profile reads already is subscribed to as it is. 404 when\nthe page has no RSS or Atom feed, 409 when it is already one of this\nprofile's sources (whatever its status: enable a muted or rejected one\ninstead).",
         "operationId": "add_source",
         "security": [
           {
@@ -2466,6 +2478,20 @@
           },
           {
             "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "requestBody": {
@@ -2480,6 +2506,397 @@
         },
         "responses": {
           "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{slug}/sources/opml": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Export sources as OPML",
+        "description": "For a feed reader, or to move the sources to another brzask.",
+        "operationId": "export_sources",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SourceStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sources with one of these statuses; active ones by default.",
+              "title": "Status"
+            },
+            "description": "Sources with one of these statuses; active ones by default."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OPML 2.0 file, one outline per source, by name.",
+            "content": {
+              "text/x-opml": {}
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Import sources from OPML",
+        "description": "Every feed is checked first, its site's page when the feed URL fails.\n\nNew ones are pending (or active with `active`); known ones are left as\nthey are, so importing a file twice adds nothing. Checking stops after\n45 seconds, and what is left is listed in `unchecked`.",
+        "operationId": "import_sources",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpmlImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpmlReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{slug}/sources/{source_id}": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Get a source",
+        "operationId": "get_source",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Rename a source or change its status",
+        "description": "Sources are never deleted: a muted or rejected one keeps its history and\nis not proposed again. Enabling a dead feed fetches it again, for every\nprofile. 403 when someone other than an admin renames.",
+        "operationId": "change_source",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -2557,14 +2974,14 @@
         }
       }
     },
-    "/api/v1/sources/opml": {
+    "/api/v1/sources": {
       "get": {
         "tags": [
-          "sources"
+          "catalogue"
         ],
-        "summary": "Export sources as OPML",
-        "description": "For a feed reader, or to move the sources to another brzask.",
-        "operationId": "export_sources",
+        "summary": "List the catalogue",
+        "description": "Every feed by name, with how many profiles read it.",
+        "operationId": "list_catalogue",
         "security": [
           {
             "APIKeyCookie": []
@@ -2583,92 +3000,58 @@
                 {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SourceStatus"
+                    "$ref": "#/components/schemas/SourceHealth-Input"
                   }
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Sources with one of these statuses; active ones by default.",
+              "description": "Only these.",
               "title": "Status"
             },
-            "description": "Sources with one of these statuses; active ones by default."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OPML 2.0 file, one outline per source, by name.",
-            "content": {
-              "text/x-opml": {}
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "sources"
-        ],
-        "summary": "Import sources from OPML",
-        "description": "Every feed is checked first, its site's page when the feed URL fails.\n\nNew ones are pending (or active with `active`); known ones are left as\nthey are, so importing a file twice adds nothing. Checking stops after\n45 seconds, and what is left is listed in `unchecked`.",
-        "operationId": "import_sources",
-        "security": [
-          {
-            "APIKeyCookie": []
+            "description": "Only these."
           },
           {
-            "HTTPBearer": []
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Items per page.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Items per page."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` of the previous page; leave out for the first page.",
+              "title": "Cursor"
+            },
+            "description": "`next_cursor` of the previous page; leave out for the first page."
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OpmlImport"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OpmlReport"
+                  "$ref": "#/components/schemas/Page_CatalogueSourceOut_"
                 }
               }
             }
@@ -2720,96 +3103,12 @@
       }
     },
     "/api/v1/sources/{source_id}": {
-      "get": {
-        "tags": [
-          "sources"
-        ],
-        "summary": "Get a source",
-        "operationId": "get_source",
-        "security": [
-          {
-            "APIKeyCookie": []
-          },
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "source_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "title": "Source Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SourceOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
       "patch": {
         "tags": [
-          "sources"
+          "catalogue"
         ],
-        "summary": "Rename a source or change its status",
-        "description": "Sources are never deleted: a muted or rejected one keeps its history and\nis not proposed again.",
-        "operationId": "change_source",
+        "summary": "Rename a feed or mark it dead or alive",
+        "operationId": "change_catalogue_source",
         "security": [
           {
             "APIKeyCookie": []
@@ -2836,7 +3135,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SourceChange"
+                "$ref": "#/components/schemas/CatalogueChange"
               }
             }
           }
@@ -2847,7 +3146,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SourceOut"
+                  "$ref": "#/components/schemas/CatalogueSourceOut"
                 }
               }
             }
@@ -4742,6 +5041,151 @@
         "title": "BriefOut",
         "description": "What an article says, written ahead from its text."
       },
+      "CatalogueChange": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "dead"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status",
+            "description": "dead stops fetching the feed for every profile; active fetches it again, its past failures forgotten."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "pattern": "^[^\\x00]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "CatalogueChange",
+        "description": "Fields to change; the ones left out (or null) stay as they are."
+      },
+      "CatalogueSourceOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "Feed URL."
+          },
+          "site_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Url"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SourceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/brzask__db__models__SourceHealth",
+            "description": "dead when the feed no longer works."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Why it was marked dead."
+          },
+          "subscribers": {
+            "type": "integer",
+            "title": "Subscribers",
+            "description": "Profiles reading it."
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "fetch_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetch Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "site_url",
+          "kind",
+          "status",
+          "note",
+          "subscribers",
+          "fetched_at",
+          "fetch_error",
+          "created_at"
+        ],
+        "title": "CatalogueSourceOut"
+      },
       "ChangeOut": {
         "properties": {
           "id": {
@@ -6080,6 +6524,35 @@
         ],
         "title": "OpmlReport"
       },
+      "Page_CatalogueSourceOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueSourceOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as `cursor` for the next page; null on the last page."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[CatalogueSourceOut]"
+      },
       "Page_DigestDayOut_": {
         "properties": {
           "items": {
@@ -6743,7 +7216,8 @@
                 "type": "null"
               }
             ],
-            "title": "Name"
+            "title": "Name",
+            "description": "The feed's name, the same in every profile; only an admin renames."
           },
           "status": {
             "anyOf": [
@@ -6781,89 +7255,14 @@
         "title": "SourceChange",
         "description": "Fields to change; the ones left out (or null) stay as they are."
       },
-      "SourceHealth": {
-        "properties": {
-          "fetched_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fetched At",
-            "description": "Last successful fetch."
-          },
-          "failing_since": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Failing Since",
-            "description": "Start of the current failures."
-          },
-          "permanent_failing_since": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Permanent Failing Since",
-            "description": "Start of the current permanent errors (404, 410, 403, not a feed)."
-          },
-          "failed_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Failed At",
-            "description": "Last failed fetch."
-          },
-          "fetch_failures": {
-            "type": "integer",
-            "title": "Fetch Failures",
-            "description": "Failed fetches in a row."
-          },
-          "fetch_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fetch Error",
-            "description": "Error of the last failed fetch."
-          }
-        },
-        "type": "object",
-        "required": [
-          "fetched_at",
-          "failing_since",
-          "permanent_failing_since",
-          "failed_at",
-          "fetch_failures",
-          "fetch_error"
+      "SourceHealth-Input": {
+        "type": "string",
+        "enum": [
+          "active",
+          "dead"
         ],
         "title": "SourceHealth",
-        "description": "How fetching the feed goes; the source review marks a long-failing source dead."
+        "description": "Whether a feed in the catalogue still works; the same for every profile."
       },
       "SourceKind": {
         "type": "string",
@@ -6913,7 +7312,8 @@
             "$ref": "#/components/schemas/SourceKind"
           },
           "status": {
-            "$ref": "#/components/schemas/SourceStatus"
+            "$ref": "#/components/schemas/SourceStatus",
+            "description": "dead when the feed no longer works (for every profile), else what this profile does with it."
           },
           "origin": {
             "$ref": "#/components/schemas/SourceOrigin"
@@ -6948,7 +7348,7 @@
             "title": "Created At"
           },
           "health": {
-            "$ref": "#/components/schemas/SourceHealth"
+            "$ref": "#/components/schemas/brzask__api__sources__SourceHealth"
           },
           "activity": {
             "$ref": "#/components/schemas/SourceActivity"
@@ -6998,7 +7398,8 @@
           "muted",
           "dead"
         ],
-        "title": "SourceStatus"
+        "title": "SourceStatus",
+        "description": "A source as one profile sees it: `dead` from the catalogue, else its subscription."
       },
       "StatusOut": {
         "properties": {
@@ -7091,6 +7492,99 @@
           "member"
         ],
         "title": "UserRole"
+      },
+      "brzask__api__sources__SourceHealth": {
+        "properties": {
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At",
+            "description": "Last successful fetch."
+          },
+          "failing_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failing Since",
+            "description": "Start of the current failures."
+          },
+          "permanent_failing_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permanent Failing Since",
+            "description": "Start of the current permanent errors (404, 410, 403, not a feed)."
+          },
+          "failed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed At",
+            "description": "Last failed fetch."
+          },
+          "fetch_failures": {
+            "type": "integer",
+            "title": "Fetch Failures",
+            "description": "Failed fetches in a row."
+          },
+          "fetch_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetch Error",
+            "description": "Error of the last failed fetch."
+          }
+        },
+        "type": "object",
+        "required": [
+          "fetched_at",
+          "failing_since",
+          "permanent_failing_since",
+          "failed_at",
+          "fetch_failures",
+          "fetch_error"
+        ],
+        "title": "SourceHealth",
+        "description": "How fetching the feed goes; the source review marks a long-failing source dead."
+      },
+      "brzask__db__models__SourceHealth": {
+        "type": "string",
+        "enum": [
+          "active",
+          "dead"
+        ],
+        "title": "SourceHealth",
+        "description": "Whether a feed in the catalogue still works; the same for every profile."
       }
     },
     "securitySchemes": {

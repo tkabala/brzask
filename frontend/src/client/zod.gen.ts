@@ -39,6 +39,17 @@ export const zBriefBasis = z.enum([
 ]);
 
 /**
+ * CatalogueChange
+ *
+ * Fields to change; the ones left out (or null) stay as they are.
+ */
+export const zCatalogueChange = z.object({
+    name: z.string().min(1).max(200).regex(/^[^\x00]*$/).nullish(),
+    status: z.enum(['active', 'dead']).nullish(),
+    reason: z.string().max(1000).regex(/^[^\x00]*$/).nullish()
+});
+
+/**
  * ChangeStatus
  */
 export const zChangeStatus = z.enum([
@@ -559,16 +570,9 @@ export const zSourceChange = z.object({
 /**
  * SourceHealth
  *
- * How fetching the feed goes; the source review marks a long-failing source dead.
+ * Whether a feed in the catalogue still works; the same for every profile.
  */
-export const zSourceHealth = z.object({
-    fetched_at: z.iso.datetime().nullable(),
-    failing_since: z.iso.datetime().nullable(),
-    permanent_failing_since: z.iso.datetime().nullable(),
-    failed_at: z.iso.datetime().nullable(),
-    fetch_failures: z.int(),
-    fetch_error: z.string().nullable()
-});
+export const zSourceHealthInput = z.enum(['active', 'dead']);
 
 /**
  * SourceKind
@@ -658,6 +662,8 @@ export const zSearchResults = z.object({
 
 /**
  * SourceStatus
+ *
+ * A source as one profile sees it: `dead` from the catalogue, else its subscription.
  */
 export const zSourceStatus = z.enum([
     'active',
@@ -697,32 +703,6 @@ export const zOpmlReport = z.object({
 });
 
 /**
- * SourceOut
- */
-export const zSourceOut = z.object({
-    id: z.int(),
-    name: z.string(),
-    url: z.string(),
-    site_url: z.string().nullable(),
-    kind: zSourceKind,
-    status: zSourceStatus,
-    origin: zSourceOrigin,
-    origin_detail: z.string().nullable(),
-    note: z.string().nullable(),
-    created_at: z.iso.datetime(),
-    health: zSourceHealth,
-    activity: zSourceActivity
-});
-
-/**
- * Page[SourceOut]
- */
-export const zPageSourceOut = z.object({
-    items: z.array(zSourceOut),
-    next_cursor: z.string().nullable()
-});
-
-/**
  * StatusOut
  */
 export const zStatusOut = z.object({
@@ -747,6 +727,78 @@ export const zMeOut = z.object({
     user: z.string(),
     role: zUserRole,
     profiles: z.array(zProfileOut)
+});
+
+/**
+ * SourceHealth
+ *
+ * How fetching the feed goes; the source review marks a long-failing source dead.
+ */
+export const zBrzaskApiSourcesSourceHealth = z.object({
+    fetched_at: z.iso.datetime().nullable(),
+    failing_since: z.iso.datetime().nullable(),
+    permanent_failing_since: z.iso.datetime().nullable(),
+    failed_at: z.iso.datetime().nullable(),
+    fetch_failures: z.int(),
+    fetch_error: z.string().nullable()
+});
+
+/**
+ * SourceOut
+ */
+export const zSourceOut = z.object({
+    id: z.int(),
+    name: z.string(),
+    url: z.string(),
+    site_url: z.string().nullable(),
+    kind: zSourceKind,
+    status: zSourceStatus,
+    origin: zSourceOrigin,
+    origin_detail: z.string().nullable(),
+    note: z.string().nullable(),
+    created_at: z.iso.datetime(),
+    health: zBrzaskApiSourcesSourceHealth,
+    activity: zSourceActivity
+});
+
+/**
+ * Page[SourceOut]
+ */
+export const zPageSourceOut = z.object({
+    items: z.array(zSourceOut),
+    next_cursor: z.string().nullable()
+});
+
+/**
+ * SourceHealth
+ *
+ * Whether a feed in the catalogue still works; the same for every profile.
+ */
+export const zBrzaskDbModelsSourceHealth = z.enum(['active', 'dead']);
+
+/**
+ * CatalogueSourceOut
+ */
+export const zCatalogueSourceOut = z.object({
+    id: z.int(),
+    name: z.string(),
+    url: z.string(),
+    site_url: z.string().nullable(),
+    kind: zSourceKind,
+    status: zBrzaskDbModelsSourceHealth,
+    note: z.string().nullable(),
+    subscribers: z.int(),
+    fetched_at: z.iso.datetime().nullable(),
+    fetch_error: z.string().nullable(),
+    created_at: z.iso.datetime()
+});
+
+/**
+ * Page[CatalogueSourceOut]
+ */
+export const zPageCatalogueSourceOut = z.object({
+    items: z.array(zCatalogueSourceOut),
+    next_cursor: z.string().nullable()
 });
 
 export const zListDigestsPath = z.object({
@@ -1012,6 +1064,10 @@ export const zChangeInterestPath = z.object({
  */
 export const zChangeInterestResponse = zInterestOut;
 
+export const zListSourcesPath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
 export const zListSourcesQuery = z.object({
     status: z.array(zSourceStatus).nullish(),
     limit: z.int().gte(1).lte(200).optional().default(50),
@@ -1025,10 +1081,18 @@ export const zListSourcesResponse = zPageSourceOut;
 
 export const zAddSourceBody = zNewSource;
 
+export const zAddSourcePath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
 /**
  * Successful Response
  */
 export const zAddSourceResponse = zSourceOut;
+
+export const zExportSourcesPath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
 
 export const zExportSourcesQuery = z.object({
     status: z.array(zSourceStatus).nullish()
@@ -1036,13 +1100,18 @@ export const zExportSourcesQuery = z.object({
 
 export const zImportSourcesBody = zOpmlImport;
 
+export const zImportSourcesPath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
 /**
  * Successful Response
  */
 export const zImportSourcesResponse = zOpmlReport;
 
 export const zGetSourcePath = z.object({
-    source_id: z.int().gte(1).lte(9007199254740991)
+    source_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -1053,13 +1122,36 @@ export const zGetSourceResponse = zSourceOut;
 export const zChangeSourceBody = zSourceChange;
 
 export const zChangeSourcePath = z.object({
-    source_id: z.int().gte(1).lte(9007199254740991)
+    source_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
  * Successful Response
  */
 export const zChangeSourceResponse = zSourceOut;
+
+export const zListCatalogueQuery = z.object({
+    status: z.array(zSourceHealthInput).nullish(),
+    limit: z.int().gte(1).lte(200).optional().default(50),
+    cursor: z.string().nullish()
+});
+
+/**
+ * Successful Response
+ */
+export const zListCatalogueResponse = zPageCatalogueSourceOut;
+
+export const zChangeCatalogueSourceBody = zCatalogueChange;
+
+export const zChangeCatalogueSourcePath = z.object({
+    source_id: z.int().gte(1).lte(9007199254740991)
+});
+
+/**
+ * Successful Response
+ */
+export const zChangeCatalogueSourceResponse = zCatalogueSourceOut;
 
 export const zListChangesQuery = z.object({
     status: z.literal('proposed').optional().default('proposed')

@@ -28,8 +28,8 @@ function listSources(request: Request): Response {
 
 describe('sources', () => {
   it('lists pending decisions and sources with their health', async () => {
-    loggedInApi({ 'GET /api/v1/sources': listSources })
-    renderApp('/sources')
+    loggedInApi({ 'GET /api/v1/profiles/main/sources': listSources })
+    renderApp('/p/main/sources')
 
     const pending = await screen.findByRole('region', { name: 'Waiting for a decision' })
     expect(within(pending).getByText('Small Models Weekly')).toBeInTheDocument()
@@ -47,42 +47,43 @@ describe('sources', () => {
 
   it('approves a pending source', async () => {
     const api = loggedInApi({
-      'GET /api/v1/sources': listSources,
-      'PATCH /api/v1/sources/:id': () => json({ ...planner, status: 'active' }),
+      'GET /api/v1/profiles/main/sources': listSources,
+      'PATCH /api/v1/profiles/main/sources/:id': () => json({ ...planner, status: 'active' }),
     })
     const user = userEvent.setup()
-    renderApp('/sources')
+    renderApp('/p/main/sources')
 
     await user.click(await screen.findByRole('button', { name: `Read it: ${planner.name}` }))
 
     await vi.waitFor(() => {
-      expect(api.sent('PATCH /api/v1/sources/:id')).toHaveLength(1)
+      expect(api.sent('PATCH /api/v1/profiles/main/sources/:id')).toHaveLength(1)
     })
-    const request = nth(api.sent('PATCH /api/v1/sources/:id'), 0)
+    const request = nth(api.sent('PATCH /api/v1/profiles/main/sources/:id'), 0)
     expect(request.url).toMatch(new RegExp(`/sources/${String(planner.id)}$`))
     expect(await request.json()).toEqual({ status: 'active' })
     expect(request.headers.get('X-CSRF-Token')).toBe('csrf-1')
   })
 
   it('filters by status', async () => {
-    const api = loggedInApi({ 'GET /api/v1/sources': listSources })
+    const api = loggedInApi({ 'GET /api/v1/profiles/main/sources': listSources })
     const user = userEvent.setup()
-    renderApp('/sources')
+    renderApp('/p/main/sources')
 
     await user.selectOptions(await screen.findByLabelText('Show'), 'muted')
 
     const all = screen.getByRole('region', { name: 'All sources' })
     expect(await within(all).findByText('Webinar Wire')).toBeInTheDocument()
     expect(within(all).queryByText('Tidewater Data')).not.toBeInTheDocument()
-    const last = api.sent('GET /api/v1/sources').at(-1) ?? new Request('http://localhost/none')
+    const last =
+      api.sent('GET /api/v1/profiles/main/sources').at(-1) ?? new Request('http://localhost/none')
     expect(new URL(last.url).searchParams.getAll('status')).toEqual(['muted'])
   })
 
   it('adds a source from any page and reports a missing feed', async () => {
     const added: SourceOut = { ...nth(sources, 0), id: 9, name: 'A Blog' }
     const api = loggedInApi({
-      'GET /api/v1/sources': listSources,
-      'POST /api/v1/sources': async (request) => {
+      'GET /api/v1/profiles/main/sources': listSources,
+      'POST /api/v1/profiles/main/sources': async (request) => {
         const body = (await request.clone().json()) as { url: string }
         return body.url === 'blog.example/post'
           ? json(added, 201)
@@ -90,7 +91,7 @@ describe('sources', () => {
       },
     })
     const user = userEvent.setup()
-    renderApp('/sources')
+    renderApp('/p/main/sources')
 
     const url = await screen.findByLabelText('Feed or any page of the site')
     await user.type(url, 'nofeed.example')
@@ -104,13 +105,15 @@ describe('sources', () => {
 
     expect(await screen.findByText('Added A Blog.')).toBeInTheDocument()
     expect(url).toHaveValue('')
-    expect(await api.sent('POST /api/v1/sources')[1]?.json()).toEqual({ url: 'blog.example/post' })
+    expect(await api.sent('POST /api/v1/profiles/main/sources')[1]?.json()).toEqual({
+      url: 'blog.example/post',
+    })
   })
 
   it('imports an OPML file and says what came of it', async () => {
     const api = loggedInApi({
-      'GET /api/v1/sources': listSources,
-      'POST /api/v1/sources/opml': () =>
+      'GET /api/v1/profiles/main/sources': listSources,
+      'POST /api/v1/profiles/main/sources/opml': () =>
         json({
           added: [{ id: 9, name: 'A Blog', url: 'https://a.example/feed', status: 'pending' }],
           known: [],
@@ -119,7 +122,7 @@ describe('sources', () => {
         }),
     })
     const user = userEvent.setup()
-    renderApp('/sources')
+    renderApp('/p/main/sources')
 
     const opml = '<opml><body><outline xmlUrl="https://a.example/feed"/></body></opml>'
     await user.upload(
@@ -136,18 +139,19 @@ describe('sources', () => {
       screen.getByText('Not checked in time: 1. Import the same file again to continue.'),
     ).toBeInTheDocument()
     expect(screen.getByText(/gone\.example\/feed: no RSS or Atom feed found/)).toBeInTheDocument()
-    const request = nth(api.sent('POST /api/v1/sources/opml'), 0)
+    const request = nth(api.sent('POST /api/v1/profiles/main/sources/opml'), 0)
     expect(await request.json()).toEqual({ opml, active: true })
     expect(request.headers.get('X-CSRF-Token')).toBe('csrf-1')
   })
 
   it('reads an OPML file in the encoding it declares', async () => {
     const api = loggedInApi({
-      'GET /api/v1/sources': listSources,
-      'POST /api/v1/sources/opml': () => json({ added: [], known: [], failed: [], unchecked: [] }),
+      'GET /api/v1/profiles/main/sources': listSources,
+      'POST /api/v1/profiles/main/sources/opml': () =>
+        json({ added: [], known: [], failed: [], unchecked: [] }),
     })
     const user = userEvent.setup()
-    renderApp('/sources')
+    renderApp('/p/main/sources')
 
     const head = '<?xml version="1.0" encoding="ISO-8859-2"?><opml><body><outline title="'
     const tail = '"/></body></opml>'
@@ -160,17 +164,18 @@ describe('sources', () => {
     await user.click(screen.getByRole('button', { name: 'Import' }))
 
     await screen.findByText('Added: 0. Already sources: 0. No feed found: 0.')
-    const request = nth(api.sent('POST /api/v1/sources/opml'), 0)
+    const request = nth(api.sent('POST /api/v1/profiles/main/sources/opml'), 0)
     expect(await request.json()).toEqual({ opml: `${head}Łódź${tail}`, active: false })
   })
 
   it('reads an OPML file with a UTF-16 byte order mark', async () => {
     const api = loggedInApi({
-      'GET /api/v1/sources': listSources,
-      'POST /api/v1/sources/opml': () => json({ added: [], known: [], failed: [], unchecked: [] }),
+      'GET /api/v1/profiles/main/sources': listSources,
+      'POST /api/v1/profiles/main/sources/opml': () =>
+        json({ added: [], known: [], failed: [], unchecked: [] }),
     })
     const user = userEvent.setup()
-    renderApp('/sources')
+    renderApp('/p/main/sources')
 
     const opml = '<opml><body><outline title="Łódź"/></body></opml>'
     const units = Array.from(opml, (char) => char.charCodeAt(0))
@@ -181,14 +186,14 @@ describe('sources', () => {
     await user.click(screen.getByRole('button', { name: 'Import' }))
 
     await screen.findByText('Added: 0. Already sources: 0. No feed found: 0.')
-    const request = nth(api.sent('POST /api/v1/sources/opml'), 0)
+    const request = nth(api.sent('POST /api/v1/profiles/main/sources/opml'), 0)
     expect(await request.json()).toEqual({ opml, active: false })
   })
 
   it('exports the active sources as a file', async () => {
     const api = loggedInApi({
-      'GET /api/v1/sources': listSources,
-      'GET /api/v1/sources/opml': () =>
+      'GET /api/v1/profiles/main/sources': listSources,
+      'GET /api/v1/profiles/main/sources/opml': () =>
         new Response('<opml version="2.0"/>', { headers: { 'Content-Type': 'text/x-opml' } }),
     })
     const createObjectURL = vi.fn(() => 'blob:opml')
@@ -196,14 +201,14 @@ describe('sources', () => {
     Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue(undefined)
     const user = userEvent.setup()
-    renderApp('/sources')
+    renderApp('/p/main/sources')
 
     await user.click(await screen.findByRole('button', { name: 'Export active sources (OPML)' }))
 
     await vi.waitFor(() => {
       expect(click).toHaveBeenCalledOnce()
     })
-    expect(api.sent('GET /api/v1/sources/opml')).toHaveLength(1)
+    expect(api.sent('GET /api/v1/profiles/main/sources/opml')).toHaveLength(1)
     expect(createObjectURL).toHaveBeenCalledOnce()
     click.mockRestore()
   })

@@ -37,6 +37,37 @@ def default_profile(session: Session) -> Profile:
     return profile
 
 
+def brief_language(session: Session, profile_id: int) -> str:
+    """The language of the profile's digest and briefs: its own, else DIGEST_LANGUAGE."""
+    from brzask.config import get_settings
+
+    profile = session.get(Profile, profile_id)
+    language = profile.language if profile is not None else None
+    return language or get_settings().digest.language
+
+
+def label(profile: Profile) -> str:
+    """How logs, stats and the command line name a profile: `<user name>/<slug>`."""
+    return f"{profile.user.username}/{profile.slug}"
+
+
+def profile_by_ref(session: Session, ref: str | None) -> Profile:
+    """A profile by `<user name>/<slug>`, or by `<slug>` of the first admin;
+    None gives the default profile."""
+    if ref is None:
+        return default_profile(session)
+    username, _, slug = ref.strip().rpartition("/")
+    query = select(Profile).join(User, User.id == Profile.user_id).where(Profile.slug == slug)
+    if username:
+        query = query.where(func.lower(User.username) == username.lower())
+    else:
+        query = query.where(User.role == UserRole.ADMIN).order_by(User.id).limit(1)
+    profile = session.scalar(query)
+    if profile is None:
+        raise NotFoundError(f"no profile {ref!r}; name it as <user>/<slug>")
+    return profile
+
+
 def first_profile(session: Session, user: User) -> Profile:
     """The user's first profile, where their tokens act unless told otherwise."""
     profile = session.scalar(

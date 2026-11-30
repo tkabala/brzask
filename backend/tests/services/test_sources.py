@@ -3,9 +3,16 @@ from sqlalchemy.orm import Session
 
 from brzask.clients.feed_finder import FoundFeed
 from brzask.clients.http import AddressNotAllowedError
-from brzask.db.models import ChangeStatus, SourceKind, SourceOrigin, SourceStatus
+from brzask.db.models import (
+    ChangeStatus,
+    SourceKind,
+    SourceOrigin,
+    SourceStatus,
+    SubscriptionStatus,
+)
 from brzask.repositories import ChangeRepository, SourceRepository
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
+from brzask.services.profiles import default_profile
 from brzask.services.sources import (
     add_source,
     change_status,
@@ -21,7 +28,7 @@ from brzask.services.sources import (
     set_note,
     unique_name,
 )
-from tests.factories import Factories
+from tests.factories import Factories, subscription_of
 
 
 @pytest.mark.parametrize(
@@ -50,32 +57,50 @@ def test_release_feeds_are_named_after_the_project() -> None:
 
 
 def test_two_release_feeds_from_one_host_can_be_added(session: Session) -> None:
-    add_source(session, "https://github.com/astral-sh/uv/releases.atom", actor="user")
-    second = add_source(session, "https://github.com/astral-sh/ruff/releases.atom", actor="user")
+    add_source(
+        session,
+        default_profile(session).id,
+        "https://github.com/astral-sh/uv/releases.atom",
+        actor="user",
+    )
+    second = add_source(
+        session,
+        default_profile(session).id,
+        "https://github.com/astral-sh/ruff/releases.atom",
+        actor="user",
+    )
 
-    assert second.name == "github.com/astral-sh/ruff"
+    assert second.source.name == "github.com/astral-sh/ruff"
 
 
 def test_add_source_records_the_change(session: Session) -> None:
-    source = add_source(session, "https://github.com/a/b/releases.atom", actor="user")
+    source = add_source(
+        session, default_profile(session).id, "https://github.com/a/b/releases.atom", actor="user"
+    )
 
-    assert (source.name, source.status, source.origin, source.kind) == (
+    assert (source.source.name, source.status, source.origin, source.source.kind) == (
         "github.com/a/b",
-        SourceStatus.ACTIVE,
+        SubscriptionStatus.ACTIVE,
         SourceOrigin.MANUAL,
         SourceKind.RELEASE,
     )
     [change] = ChangeRepository(session).find(limit=5)
     assert (change.action, change.entity_id, change.status) == (
         "source.add",
-        str(source.id),
+        str(source.source_id),
         ChangeStatus.APPLIED,
     )
 
 
 def test_add_source_logs_the_site(session: Session) -> None:
     """Approving a proposed addition adds the source from what was logged."""
-    add_source(session, "https://a.example/feed", actor="user", site_url="https://a.example/")
+    add_source(
+        session,
+        default_profile(session).id,
+        "https://a.example/feed",
+        actor="user",
+        site_url="https://a.example/",
+    )
 
     [change] = ChangeRepository(session).find(limit=5)
     assert change.after is not None
@@ -86,9 +111,21 @@ def test_add_source_rejects_known_urls_and_names(session: Session, make: Factori
     make.source("Known", url="https://known.example/feed", status=SourceStatus.REJECTED)
 
     with pytest.raises(ConflictError, match="already a source \\(rejected\\)"):
-        add_source(session, "https://known.example/feed", actor="user", name="Other")
+        add_source(
+            session,
+            default_profile(session).id,
+            "https://known.example/feed",
+            actor="user",
+            name="Other",
+        )
     with pytest.raises(ConflictError, match="named 'known'"):
-        add_source(session, "https://new.example/feed", actor="user", name="known")
+        add_source(
+            session,
+            default_profile(session).id,
+            "https://new.example/feed",
+            actor="user",
+            name="known",
+        )
 
 
 def test_add_source_rejects_a_known_feed_written_in_another_case(
@@ -98,7 +135,10 @@ def test_add_source_rejects_a_known_feed_written_in_another_case(
 
     with pytest.raises(ConflictError, match="already a source \\(active\\)"):
         add_source(
-            session, "https://github.com/nousresearch/hermes-agent/releases.atom", actor="user"
+            session,
+            default_profile(session).id,
+            "https://github.com/nousresearch/hermes-agent/releases.atom",
+            actor="user",
         )
 
 
@@ -108,7 +148,7 @@ def test_add_source_reports_a_known_url_before_its_default_name(
     make.source("known.example", url="https://known.example/feed", status=SourceStatus.MUTED)
 
     with pytest.raises(ConflictError, match="already a source \\(muted\\)"):
-        add_source(session, "https://known.example/feed", actor="user")
+        add_source(session, default_profile(session).id, "https://known.example/feed", actor="user")
 
 
 def test_add_source_reports_a_name_taken_after_the_check(
@@ -119,13 +159,19 @@ def test_add_source_reports_a_name_taken_after_the_check(
     monkeypatch.setattr(SourceRepository, "get_by_name", lambda _self, _name: None)
 
     with pytest.raises(ConflictError, match="named 'known'"):
-        add_source(session, "https://new.example/feed", actor="user", name="known")
+        add_source(
+            session,
+            default_profile(session).id,
+            "https://new.example/feed",
+            actor="user",
+            name="known",
+        )
 
 
 @pytest.mark.parametrize("url", ["ftp://example.com/feed", "example.com/feed", "https://"])
 def test_add_source_needs_an_http_url(session: Session, url: str) -> None:
     with pytest.raises(ServiceError, match="not an http"):
-        add_source(session, url, actor="user")
+        add_source(session, default_profile(session).id, url, actor="user")
 
 
 def test_find_source_by_id_url_or_name(session: Session, make: Factories) -> None:
@@ -143,15 +189,20 @@ def test_find_source_by_id_url_or_name(session: Session, make: Factories) -> Non
 def test_mute_then_enable(session: Session, make: Factories) -> None:
     source = make.source("Noisy")
 
-    assert mute_source(session, "Noisy", actor="user", reason="too chatty")
-    assert not mute_source(session, "Noisy", actor="user")
-    assert source.status is SourceStatus.MUTED
-    assert source.note == "too chatty"
+    assert mute_source(
+        session, default_profile(session).id, "Noisy", actor="user", reason="too chatty"
+    )
+    assert not mute_source(session, default_profile(session).id, "Noisy", actor="user")
+    assert subscription_of(session, source).view_status is SourceStatus.MUTED
+    assert subscription_of(session, source).note == "too chatty"
 
-    assert enable_source(session, "Noisy", actor="user")
-    assert not enable_source(session, "Noisy", actor="user")
+    assert enable_source(session, default_profile(session).id, "Noisy", actor="user")
+    assert not enable_source(session, default_profile(session).id, "Noisy", actor="user")
     enabled = find_source(session, "Noisy")
-    assert (enabled.status, enabled.note) == (SourceStatus.ACTIVE, None)
+    assert (
+        subscription_of(session, enabled).view_status,
+        subscription_of(session, enabled).note,
+    ) == (SourceStatus.ACTIVE, None)
 
     changes = ChangeRepository(session).find(limit=10)
     assert [(c.action, c.before, c.after) for c in changes] == [
@@ -164,58 +215,91 @@ def test_mute_then_enable(session: Session, make: Factories) -> None:
 def test_enable_a_pending_source(session: Session, make: Factories) -> None:
     source = make.source(status=SourceStatus.PENDING)
 
-    assert enable_source(session, str(source.id), actor="user")
-    assert source.status is SourceStatus.ACTIVE
+    assert enable_source(session, default_profile(session).id, str(source.id), actor="user")
+    assert subscription_of(session, source).view_status is SourceStatus.ACTIVE
 
 
 def test_feed_title_names_the_source_unless_given_a_name(session: Session) -> None:
     titled = add_source(
         session,
+        default_profile(session).id,
         "https://blog.example.com/feed/",
         actor="user",
         title="  Example Blog ",
         site_url="https://blog.example.com/",
     )
     named = add_source(
-        session, "https://other.example/rss", actor="user", name="Mine", title="Their title"
+        session,
+        default_profile(session).id,
+        "https://other.example/rss",
+        actor="user",
+        name="Mine",
+        title="Their title",
     )
 
-    assert (titled.name, titled.site_url) == ("Example Blog", "https://blog.example.com/")
-    assert named.name == "Mine"
+    assert (titled.source.name, titled.source.site_url) == (
+        "Example Blog",
+        "https://blog.example.com/",
+    )
+    assert named.source.name == "Mine"
 
 
 def test_release_feeds_ignore_the_generic_feed_title(session: Session) -> None:
     source = add_source(
         session,
+        default_profile(session).id,
         "https://github.com/astral-sh/uv/releases.atom",
         actor="user",
         title="Release notes from uv",
     )
 
-    assert source.name == "github.com/astral-sh/uv"
+    assert source.source.name == "github.com/astral-sh/uv"
 
 
 def test_a_blank_name_falls_back_to_the_feed_title(session: Session) -> None:
     source = add_source(
-        session, "https://blank.example/feed", actor="user", name="   ", title="Blank Blog"
+        session,
+        default_profile(session).id,
+        "https://blank.example/feed",
+        actor="user",
+        name="   ",
+        title="Blank Blog",
     )
 
-    assert source.name == "Blank Blog"
+    assert source.source.name == "Blank Blog"
 
 
 def test_a_blank_feed_title_falls_back_to_the_host(session: Session) -> None:
-    source = add_source(session, "https://blank.example/feed", actor="user", title="  \n ")
+    source = add_source(
+        session,
+        default_profile(session).id,
+        "https://blank.example/feed",
+        actor="user",
+        title="  \n ",
+    )
 
-    assert source.name == "blank.example"
+    assert source.source.name == "blank.example"
 
 
 def test_numeric_names_are_rejected_since_they_read_as_ids(session: Session) -> None:
     with pytest.raises(ServiceError, match="cannot be a number"):
-        add_source(session, "https://digits.example/feed", actor="user", name="42")
+        add_source(
+            session,
+            default_profile(session).id,
+            "https://digits.example/feed",
+            actor="user",
+            name="42",
+        )
 
-    titled = add_source(session, "https://digits.example/feed", actor="user", title="2600")
+    titled = add_source(
+        session,
+        default_profile(session).id,
+        "https://digits.example/feed",
+        actor="user",
+        title="2600",
+    )
 
-    assert titled.name == "digits.example"
+    assert titled.source.name == "digits.example"
 
 
 # --- Sources found by pipelines ---------------------------------------------------------
@@ -250,8 +334,9 @@ def test_propose_source_records_the_change(session: Session, make: Factories) ->
 
     source = propose_source(
         session,
+        default_profile(session).id,
         found,
-        status=SourceStatus.PENDING,
+        status=SubscriptionStatus.PENDING,
         origin=SourceOrigin.DISCOVERY,
         actor="pipeline:discovery",
         origin_detail="interest:Rust",
@@ -259,13 +344,13 @@ def test_propose_source_records_the_change(session: Session, make: Factories) ->
     )
 
     assert source is not None
-    assert (source.name, source.status, source.kind, source.site_url) == (
+    assert (source.source.name, source.status, source.source.kind, source.source.site_url) == (
         "Blog (blog.other)",
-        SourceStatus.PENDING,
+        SubscriptionStatus.PENDING,
         SourceKind.FEED,
         "https://blog.other",
     )
-    [change] = ChangeRepository(session).find(limit=5, entity_id=str(source.id))
+    [change] = ChangeRepository(session).find(limit=5, entity_id=str(source.source_id))
     assert (change.actor, change.action, change.reason) == (
         "pipeline:discovery",
         "source.propose",
@@ -285,15 +370,16 @@ def test_propose_source_prefers_a_chosen_name(
 
     source = propose_source(
         session,
+        default_profile(session).id,
         found,
-        status=SourceStatus.PENDING,
+        status=SubscriptionStatus.PENDING,
         origin=SourceOrigin.OPML,
         actor="cli",
         name=name,
     )
 
     assert source is not None
-    assert source.name == expected
+    assert source.source.name == expected
 
 
 def test_propose_source_skips_a_known_url_whatever_its_status(
@@ -303,7 +389,12 @@ def test_propose_source_skips_a_known_url_whatever_its_status(
     found = FoundFeed("https://blog.other/feed", "Blog", "https://blog.other")
 
     source = propose_source(
-        session, found, status=SourceStatus.PENDING, origin=SourceOrigin.VISITED, actor="x"
+        session,
+        default_profile(session).id,
+        found,
+        status=SubscriptionStatus.PENDING,
+        origin=SourceOrigin.VISITED,
+        actor="x",
     )
 
     assert source is None
@@ -360,10 +451,10 @@ def test_a_feed_moved_to_a_muted_duplicate_merges_it(session: Session, make: Fac
     [change] = ChangeRepository(session).find(limit=10, entity_type="source", entity_id=str(old.id))
     assert change.before == {
         "url": "https://github.com/old/app/releases.atom",
-        "merged": {"id": duplicate_id, "name": "Duplicate", "status": "muted"},
+        "merged": {"id": duplicate_id, "name": "Duplicate"},
     }
     assert change.reason == (
-        "the feed redirects here permanently; merged muted source 'Duplicate' (1 articles)"
+        "the feed redirects here permanently; merged source 'Duplicate' (1 articles)"
     )
 
 
@@ -397,7 +488,13 @@ def test_merging_keeps_the_articles_of_a_loaded_duplicate(
 def test_status_change_logs_the_previous_note(session: Session, make: Factories) -> None:
     source = make.source(note="was fine")
 
-    change_status(session, source, SourceStatus.MUTED, actor="user", reason="noisy")
+    change_status(
+        session,
+        subscription_of(session, source),
+        SubscriptionStatus.MUTED,
+        actor="user",
+        reason="noisy",
+    )
 
     change = ChangeRepository(session).find(limit=1)[0]
     assert change.before == {"status": "active", "note": "was fine"}
@@ -406,9 +503,11 @@ def test_status_change_logs_the_previous_note(session: Session, make: Factories)
 def test_set_note_records_the_change(session: Session, make: Factories) -> None:
     source = make.source("Blog", note="old")
 
-    assert set_note(session, source, "  checked by hand  ", actor="agent:claude")
+    assert set_note(
+        session, subscription_of(session, source), "  checked by hand  ", actor="agent:claude"
+    )
 
-    assert source.note == "checked by hand"
+    assert subscription_of(session, source).note == "checked by hand"
     change = ChangeRepository(session).find(limit=1)[0]
     assert (change.action, change.actor, change.before, change.after) == (
         "source.note",
@@ -421,15 +520,15 @@ def test_set_note_records_the_change(session: Session, make: Factories) -> None:
 def test_an_empty_note_clears_it(session: Session, make: Factories) -> None:
     source = make.source("Blog", note="old")
 
-    assert set_note(session, source, "  ", actor="user")
+    assert set_note(session, subscription_of(session, source), "  ", actor="user")
 
-    assert source.note is None
+    assert subscription_of(session, source).note is None
 
 
 def test_an_unchanged_note_records_nothing(session: Session, make: Factories) -> None:
     source = make.source("Blog", note="same")
 
-    assert not set_note(session, source, "same", actor="user")
+    assert not set_note(session, subscription_of(session, source), "same", actor="user")
 
     assert ChangeRepository(session).find(limit=1) == []
 

@@ -13,9 +13,12 @@ from brzask.db.models import (
     ArticleState,
     ProfileArticle,
     Source,
+    SourceHealth,
     SourceKind,
     SourceOrigin,
     SourceStatus,
+    Subscription,
+    SubscriptionStatus,
 )
 from brzask.urls import feed_key
 
@@ -72,8 +75,8 @@ class SourceRepository:
         )
         return next((s for s in self.session.scalars(query) if feed_key(s.url) == key), None)
 
-    def find(self, *statuses: SourceStatus) -> Sequence[Source]:
-        """All sources by name, or only those with one of `statuses`."""
+    def find(self, *statuses: SourceHealth) -> Sequence[Source]:
+        """The whole catalogue by name, or only the sources with one of `statuses`."""
         query = select(Source).order_by(Source.name)
         if statuses:
             query = query.where(Source.status.in_(statuses))
@@ -82,10 +85,10 @@ class SourceRepository:
     def page(
         self,
         limit: int,
-        statuses: Collection[SourceStatus] = (),
+        statuses: Collection[SourceHealth] = (),
         after: tuple[str, int] | None = None,
     ) -> Sequence[Source]:
-        """Up to `limit` sources by name, after the (name, id) key `after`."""
+        """Up to `limit` catalogue sources by name, after the (name, id) key `after`."""
         query = select(Source).order_by(Source.name, Source.id).limit(limit)
         if statuses:
             query = query.where(Source.status.in_(statuses))
@@ -93,12 +96,41 @@ class SourceRepository:
             query = query.where(tuple_(Source.name, Source.id) > tuple_(*after))
         return self.session.scalars(query).all()
 
+    def fetched(self, profile_ids: Collection[int]) -> Sequence[Source]:
+        """Working feeds with an active subscription in any of `profile_ids`, by name."""
+        if not profile_ids:
+            return []
+        subscribed = select(Subscription.source_id).where(
+            Subscription.profile_id.in_(profile_ids),
+            Subscription.status == SubscriptionStatus.ACTIVE,
+        )
+        query = (
+            select(Source)
+            .where(Source.status == SourceHealth.ACTIVE, Source.id.in_(subscribed))
+            .order_by(Source.name)
+        )
+        return self.session.scalars(query).all()
+
+    def subscribers(self, source_ids: Collection[int]) -> dict[int, int]:
+        """Active subscriptions per source (sources without any are left out)."""
+        if not source_ids:
+            return {}
+        query = (
+            select(Subscription.source_id, func.count())
+            .where(
+                Subscription.source_id.in_(source_ids),
+                Subscription.status == SubscriptionStatus.ACTIVE,
+            )
+            .group_by(Subscription.source_id)
+        )
+        return {source_id: count for source_id, count in self.session.execute(query)}
+
     def get_by_name(self, name: str) -> Source | None:
         """Names are compared ignoring case, as people type them (and unique that way)."""
         query = select(Source).where(func.lower(Source.name) == func.lower(name))
         return self.session.scalars(query).one_or_none()
 
-    def count_by_status(self) -> dict[SourceStatus, int]:
+    def count_by_status(self) -> dict[SourceHealth, int]:
         query = select(Source.status, func.count()).group_by(Source.status)
         return {status: count for status, count in self.session.execute(query)}
 
@@ -107,38 +139,22 @@ class SourceRepository:
         *,
         name: str,
         url: str,
-        status: SourceStatus,
-        origin: SourceOrigin,
         kind: SourceKind = SourceKind.FEED,
         site_url: str | None = None,
-        origin_detail: str | None = None,
-        note: str | None = None,
+        added_by: int | None = None,
     ) -> Source | None:
-        """Insert a source; None when its feed URL or name is already taken.
-
-        A known URL counts whatever its status: rejected sources keep their row,
-        so a URL is never proposed twice.
-        """
+        """Insert a feed into the catalogue; None when its URL or name is already taken."""
         statement = (
             insert(Source)
-            .values(
-                name=name,
-                url=url,
-                status=status,
-                origin=origin,
-                kind=kind,
-                site_url=site_url,
-                origin_detail=origin_detail,
-                note=note,
-            )
+            .values(name=name, url=url, kind=kind, site_url=site_url, added_by=added_by)
             .on_conflict_do_nothing()
             .returning(Source)
         )
         return self.session.scalars(statement).one_or_none()
 
-    def set_status(self, source: Source, status: SourceStatus, note: str | None = None) -> None:
+    def set_health(self, source: Source, status: SourceHealth, note: str | None = None) -> None:
         source.status = status
-        source.note = note
+        source.health_note = note
         self.session.flush()
 
     def set_fetch_validators(
@@ -150,9 +166,19 @@ class SourceRepository:
         self.session.flush()
 
     def absorb(self, source: Source, other: Source) -> int:
-        """Give `other`'s articles to `source` and delete `other`; returns the articles moved."""
+        """Give `other`'s articles and subscriptions to `source` and delete `other`;
+        returns the articles moved.
+
+        A profile subscribed to both keeps its subscription to `source`.
+        """
         result = self.session.execute(
             update(Article).where(Article.source_id == other.id).values(source_id=source.id)
+        )
+        taken = select(Subscription.profile_id).where(Subscription.source_id == source.id)
+        self.session.execute(
+            update(Subscription)
+            .where(Subscription.source_id == other.id, Subscription.profile_id.not_in(taken))
+            .values(source_id=source.id)
         )
         # A loaded `other.articles` would be cleared on delete, setting the
         # moved articles' source to NULL; reloaded, it is empty.
@@ -186,24 +212,34 @@ class SourceRepository:
         self.session.flush()
 
     def records(self, profile_id: int) -> list[SourceRecord]:
-        """Every source with its article, and the profile's shown and opened counts,
-        over all time."""
+        """Every subscription of the profile with its source's articles, and the profile's
+        shown and opened counts, over all time."""
         counts = _article_counts(profile_id)
         query = (
             select(
-                Source.id,
-                Source.origin,
-                Source.origin_detail,
-                Source.status,
-                Source.created_at,
+                Subscription,
                 func.coalesce(counts.c.articles, 0),
                 func.coalesce(counts.c.shown, 0),
                 func.coalesce(counts.c.opened, 0),
             )
-            .outerjoin(counts, counts.c.source_id == Source.id)
-            .order_by(Source.id)
+            .join(Subscription.source)
+            .outerjoin(counts, counts.c.source_id == Subscription.source_id)
+            .where(Subscription.profile_id == profile_id)
+            .order_by(Subscription.source_id)
         )
-        return [SourceRecord(*row) for row in self.session.execute(query)]
+        return [
+            SourceRecord(
+                source_id=sub.source_id,
+                origin=sub.origin,
+                origin_detail=sub.origin_detail,
+                status=sub.view_status,
+                created_at=sub.created_at,
+                articles=articles,
+                shown=shown,
+                opened=opened,
+            )
+            for sub, articles, shown, opened in self.session.execute(query).tuples()
+        ]
 
     def stats(
         self, since: datetime, source_ids: Collection[int] | None = None, *, profile_id: int
