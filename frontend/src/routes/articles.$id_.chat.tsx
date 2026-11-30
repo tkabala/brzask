@@ -1,14 +1,19 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Navigate } from '@tanstack/react-router'
 
-import { ConversationPage } from '@/features/conversation/conversation-page'
+import { ToProfile } from '@/components/to-profile'
 
-// `$id_`: a page of its own, not nested in the brief's.
+// A bookmark from before pages had a profile in their path.
 export const Route = createFileRoute('/articles/$id_/chat')({
-  component: ChatPage,
+  component: Legacy,
 })
 
-function ChatPage() {
+function Legacy() {
   const { id } = Route.useParams()
-  const articleId = Number(id)
-  return <ConversationPage key={id} articleId={articleId} />
+  return (
+    <ToProfile
+      go={(profile) => (
+        <Navigate to="/p/$profile/articles/$id/chat" params={{ profile, id }} replace />
+      )}
+    />
+  )
 }

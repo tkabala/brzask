@@ -33,6 +33,8 @@ export const DEMO_USER = 'demo'
 export const DEMO_PASSWORD = 'demo'
 
 const API = '*/api/v1'
+// What one profile reads; the demo has one, `main`.
+const P = `${API}/profiles/:slug`
 
 export const loggedInSession: SessionOut = {
   mode: 'password',
@@ -107,6 +109,13 @@ const authenticated = () => db.session.authenticated
 export const handlers = [
   // --- Auth -----------------------------------------------------------------
   http.get(`${API}/auth/session`, () => HttpResponse.json(db.session)),
+  http.get(`${API}/me`, () =>
+    HttpResponse.json({
+      user: db.session.user ?? 'demo',
+      role: 'admin',
+      profiles: [{ slug: 'main', name: 'Main', language: null }],
+    }),
+  ),
   http.post(`${API}/auth/login`, async ({ request }) => {
     const { username, password } = (await request.json()) as {
       username: string
@@ -131,19 +140,19 @@ export const handlers = [
   ),
 
   // --- Digests and articles ---------------------------------------------------
-  http.get(`${API}/digests/today`, () => HttpResponse.json(db.digest)),
-  http.get(`${API}/digests`, ({ request }) => page(db.days, new URL(request.url))),
-  http.get(`${API}/digests/:day`, ({ params }) =>
+  http.get(`${P}/digests/today`, () => HttpResponse.json(db.digest)),
+  http.get(`${P}/digests`, ({ request }) => page(db.days, new URL(request.url))),
+  http.get(`${P}/digests/:day`, ({ params }) =>
     HttpResponse.json(
       params.day === db.digest.date ? db.digest : demo.digestOf(String(params.day)),
     ),
   ),
-  http.get(`${API}/articles/:id/ranking`, ({ params }) => {
+  http.get(`${P}/articles/:id/ranking`, ({ params }) => {
     const article = allArticles().find((a) => String(a.id) === params.id)
     if (!article) return problem(404, 'Not Found', `no article ${String(params.id)}`)
     return HttpResponse.json(demo.rankingOf(article))
   }),
-  http.get(`${API}/deep-dives`, () => {
+  http.get(`${P}/deep-dives`, () => {
     const refs = db.deepDives.map(diveRef)
     return HttpResponse.json({
       items: refs,
@@ -152,25 +161,25 @@ export const handlers = [
       active: refs.filter((d) => d.status === 'queued' || d.status === 'running').length,
     })
   }),
-  http.get(`${API}/deep-dives/:id/markdown`, ({ params }) => {
+  http.get(`${P}/deep-dives/:id/markdown`, ({ params }) => {
     const dive = db.deepDives.find((d) => String(d.id) === params.id)
     if (!dive) return problem(404, 'Not Found', `no deep dive ${String(params.id)}`)
     return new HttpResponse(`# ${dive.article.title}\n`, {
       headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
     })
   }),
-  http.get(`${API}/deep-dives/:id`, ({ params }) => {
+  http.get(`${P}/deep-dives/:id`, ({ params }) => {
     const dive = db.deepDives.find((d) => String(d.id) === params.id)
     if (!dive) return problem(404, 'Not Found', `no deep dive ${String(params.id)}`)
     return HttpResponse.json({ ...dive, conversation_questions: questionsAbout(dive.article.id) })
   }),
-  http.post(`${API}/deep-dives/:id/read`, ({ params }) => {
+  http.post(`${P}/deep-dives/:id/read`, ({ params }) => {
     const dive = db.deepDives.find((d) => String(d.id) === params.id)
     if (!dive) return problem(404, 'Not Found', `no deep dive ${String(params.id)}`)
     dive.read_at ??= new Date().toISOString()
     return new HttpResponse(null, { status: 204 })
   }),
-  http.post(`${API}/deep-dives/:id/retry`, ({ params }) => {
+  http.post(`${P}/deep-dives/:id/retry`, ({ params }) => {
     const dive = db.deepDives.find((d) => String(d.id) === params.id)
     if (!dive) return problem(404, 'Not Found', `no deep dive ${String(params.id)}`)
     if (dive.status !== 'failed')
@@ -179,7 +188,7 @@ export const handlers = [
       status: 202,
     })
   }),
-  http.get(`${API}/articles/:id/deep-dives`, ({ params }) => {
+  http.get(`${P}/articles/:id/deep-dives`, ({ params }) => {
     const briefed = db.briefs.some((b) => String(b.article.id) === params.id)
     return HttpResponse.json({
       items: db.deepDives.filter((d) => String(d.article.id) === params.id).map(diveRef),
@@ -187,7 +196,7 @@ export const handlers = [
       reason: briefed ? null : 'this article has no stored text to go deeper from',
     })
   }),
-  http.post(`${API}/articles/:id/deep-dives`, async ({ params, request }) => {
+  http.post(`${P}/articles/:id/deep-dives`, async ({ params, request }) => {
     const brief = db.briefs.find((b) => String(b.article.id) === params.id)
     if (!brief) return problem(409, 'Conflict', 'this article has no stored text to go deeper from')
     const { focus = '' } = (await request.json()) as { focus?: string }
@@ -196,7 +205,7 @@ export const handlers = [
       status: 202,
     })
   }),
-  http.get(`${API}/articles/:id/brief`, ({ params }) => {
+  http.get(`${P}/articles/:id/brief`, ({ params }) => {
     const brief = db.briefs.find((b) => String(b.article.id) === params.id)
     const article = allArticles().find((a) => String(a.id) === params.id)
     if (!brief || !article)
@@ -207,7 +216,7 @@ export const handlers = [
       conversation_questions: questionsAbout(article.id),
     })
   }),
-  http.post(`${API}/articles/:id/brief-open`, ({ params }) => {
+  http.post(`${P}/articles/:id/brief-open`, ({ params }) => {
     if (!db.briefs.some((b) => String(b.article.id) === params.id)) {
       return problem(404, 'Not Found', `no brief of article ${String(params.id)}`)
     }
@@ -219,13 +228,13 @@ export const handlers = [
     if (first) db.status.articles.briefs_opened += 1
     return new HttpResponse(null, { status: 204 })
   }),
-  http.get(`${API}/articles/:id`, ({ params }) => {
+  http.get(`${P}/articles/:id`, ({ params }) => {
     const article = allArticles().find((a) => String(a.id) === params.id)
     return article
       ? HttpResponse.json(article)
       : problem(404, 'Not Found', `no article ${String(params.id)}`)
   }),
-  http.get(`${API}/search`, ({ request }) => {
+  http.get(`${P}/search`, ({ request }) => {
     const q = (new URL(request.url).searchParams.get('q') ?? '').trim().toLowerCase()
     if (!q) return problem(400, 'Bad Request', 'the search query must not be empty')
     // A stand-in for meaning: articles sharing a word with the query come first.
@@ -337,8 +346,8 @@ export const handlers = [
   }),
 
   // --- Interests --------------------------------------------------------------
-  http.get(`${API}/interests`, () => HttpResponse.json(db.interests)),
-  http.post(`${API}/interests`, async ({ request }) => {
+  http.get(`${P}/interests`, () => HttpResponse.json(db.interests)),
+  http.post(`${P}/interests`, async ({ request }) => {
     const body = (await request.json()) as NewInterest
     const topic = body.topic.trim()
     if (db.interests.some((i) => i.topic.toLowerCase() === topic.toLowerCase())) {
@@ -357,13 +366,13 @@ export const handlers = [
     db.interests.push(added)
     return HttpResponse.json(added, { status: 201 })
   }),
-  http.get(`${API}/interests/:id`, ({ params }) => {
+  http.get(`${P}/interests/:id`, ({ params }) => {
     const interest = db.interests.find((i) => String(i.id) === params.id)
     return interest
       ? HttpResponse.json(interest)
       : problem(404, 'Not Found', `no interest '${String(params.id)}'`)
   }),
-  http.patch(`${API}/interests/:id`, async ({ params, request }) => {
+  http.patch(`${P}/interests/:id`, async ({ params, request }) => {
     const interest = db.interests.find((i) => String(i.id) === params.id)
     if (!interest) return problem(404, 'Not Found', `no interest '${String(params.id)}'`)
     const change = (await request.json()) as InterestChange
@@ -413,7 +422,7 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 })
   }),
   // --- Conversations ------------------------------------------------------------
-  http.get(`${API}/articles/:id/conversation/markdown`, ({ params }) => {
+  http.get(`${P}/articles/:id/conversation/markdown`, ({ params }) => {
     const conversation = conversationOf(Number(params.id))
     if (!conversation || conversation.messages.length === 0)
       return problem(404, 'Not Found', `no conversation about article ${String(params.id)}`)
@@ -421,7 +430,7 @@ export const handlers = [
       headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
     })
   }),
-  http.get(`${API}/articles/:id/conversation`, ({ params }) => {
+  http.get(`${P}/articles/:id/conversation`, ({ params }) => {
     const id = Number(params.id)
     const conversation = conversationOf(id) ?? emptyConversation(id)
     if (!conversation) return problem(404, 'Not Found', `no article ${String(params.id)}`)
@@ -435,7 +444,7 @@ export const handlers = [
     }
     return HttpResponse.json(conversation)
   }),
-  http.post(`${API}/articles/:id/conversation/messages`, async ({ params, request }) => {
+  http.post(`${P}/articles/:id/conversation/messages`, async ({ params, request }) => {
     const id = Number(params.id)
     const conversation = conversationOf(id) ?? emptyConversation(id)
     if (!conversation) return problem(404, 'Not Found', `no article ${String(params.id)}`)
@@ -457,7 +466,7 @@ export const handlers = [
     })
     return HttpResponse.json({ question, answer })
   }),
-  http.post(`${API}/conversation-messages/:id/retry`, ({ params }) => {
+  http.post(`${P}/conversation-messages/:id/retry`, ({ params }) => {
     const found = latestAnswer(Number(params.id))
     if (found?.status !== 'failed')
       return problem(409, 'Conflict', 'only the latest failed answer can be tried again')
@@ -472,7 +481,7 @@ export const handlers = [
     })
     return HttpResponse.json(found)
   }),
-  http.post(`${API}/conversation-messages/:id/search`, ({ params }) => {
+  http.post(`${P}/conversation-messages/:id/search`, ({ params }) => {
     const found = latestAnswer(Number(params.id))
     if (!found || (found.status !== 'done' && found.status !== 'failed'))
       return problem(409, 'Conflict', 'only the latest finished answer can be searched for')

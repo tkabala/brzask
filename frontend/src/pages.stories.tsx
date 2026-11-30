@@ -31,7 +31,9 @@ export const Today: Story = {}
 
 /** Before the morning run. */
 export const TodayEmpty: Story = {
-  parameters: withApi(http.get('*/api/v1/digests/today', () => Response.json(emptyDigest))),
+  parameters: withApi(
+    http.get('*/api/v1/profiles/main/digests/today', () => Response.json(emptyDigest)),
+  ),
 }
 
 /** The demo user name and password are both "demo". */
@@ -59,7 +61,7 @@ export const Status: Story = { args: { path: '/status' } }
 /** What every page shows when the API fails. */
 export const ServerError: Story = {
   parameters: withApi(
-    http.get('*/api/v1/digests/today', () =>
+    http.get('*/api/v1/profiles/main/digests/today', () =>
       problem(503, 'Service Unavailable', 'The database is unreachable.'),
     ),
   ),

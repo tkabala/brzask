@@ -8,6 +8,7 @@ import { AskEntry } from '@/features/conversation/ask-entry'
 import { canCopy } from '@/lib/clipboard'
 
 import { markdownUrl } from './lib'
+import { useProfile } from '@/lib/profile'
 
 function Cites({ numbers }: { numbers: number[] }) {
   return numbers.map((n) => (
@@ -38,12 +39,13 @@ interface Props {
 
 /** A deep dive: its state while being written, else the report with its sources. */
 export function DeepDiveView({ dive, onRetry, retrying = false }: Props) {
+  const profile = useProfile()
   const { t } = useTranslation()
   return (
     <article className="mx-auto max-w-prose">
       <Link
-        to="/articles/$id"
-        params={{ id: String(dive.article.id) }}
+        to="/p/$profile/articles/$id"
+        params={{ profile, id: String(dive.article.id) }}
         className="text-sm text-muted-foreground hover:underline"
       >
         {t('deepDive.backToBrief')}
@@ -83,6 +85,7 @@ function Report({
   report: NonNullable<DeepDiveOut['report']>
 }) {
   const { t } = useTranslation()
+  const profile = useProfile()
   const byNumber = new Map(dive.sources.map((source) => [source.n, source]))
   return (
     <>
@@ -153,7 +156,7 @@ function Report({
           </li>
         ))}
       </ol>
-      <ExportButtons url={markdownUrl(dive.id)} />
+      <ExportButtons url={markdownUrl(profile, dive.id)} />
       <AskEntry articleId={dive.article.id} count={dive.conversation_questions} />
     </>
   )
@@ -169,6 +172,7 @@ export function DeepDiveList({
   hasMore?: boolean
   onMore?: () => void
 }) {
+  const profile = useProfile()
   const { t, i18n } = useTranslation()
   if (items.length === 0) return <p className="text-muted-foreground">{t('deepDive.empty')}</p>
   return (
@@ -179,8 +183,8 @@ export function DeepDiveList({
           return (
             <li key={dive.id}>
               <Link
-                to="/deep-dives/$id"
-                params={{ id: String(dive.id) }}
+                to="/p/$profile/deep-dives/$id"
+                params={{ profile, id: String(dive.id) }}
                 className={unread ? 'font-semibold hover:underline' : 'hover:underline'}
               >
                 {dive.article.title}

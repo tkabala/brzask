@@ -20,7 +20,17 @@ import { Route as ArchiveDayRouteImport } from './routes/archive/$day'
 import { Route as ArticlesIdRouteImport } from './routes/articles.$id'
 import { Route as DeepDivesIndexRouteImport } from './routes/deep-dives/index'
 import { Route as DeepDivesIdRouteImport } from './routes/deep-dives/$id'
+import { Route as PProfileRouteRouteImport } from './routes/p/$profile/route'
 import { Route as ArticlesIdChatRouteImport } from './routes/articles.$id_.chat'
+import { Route as PProfileIndexRouteImport } from './routes/p/$profile/index'
+import { Route as PProfileInterestsRouteImport } from './routes/p/$profile/interests'
+import { Route as PProfileSearchRouteImport } from './routes/p/$profile/search'
+import { Route as PProfileArchiveIndexRouteImport } from './routes/p/$profile/archive/index'
+import { Route as PProfileArchiveDayRouteImport } from './routes/p/$profile/archive/$day'
+import { Route as PProfileArticlesIdRouteImport } from './routes/p/$profile/articles.$id'
+import { Route as PProfileDeepDivesIndexRouteImport } from './routes/p/$profile/deep-dives/index'
+import { Route as PProfileDeepDivesIdRouteImport } from './routes/p/$profile/deep-dives/$id'
+import { Route as PProfileArticlesIdChatRouteImport } from './routes/p/$profile/articles.$id_.chat'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -77,10 +87,60 @@ const DeepDivesIdRoute = DeepDivesIdRouteImport.update({
   path: '/deep-dives/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PProfileRouteRoute = PProfileRouteRouteImport.update({
+  id: '/p/$profile',
+  path: '/p/$profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ArticlesIdChatRoute = ArticlesIdChatRouteImport.update({
   id: '/articles/$id_/chat',
   path: '/articles/$id/chat',
   getParentRoute: () => rootRouteImport,
+} as any)
+const PProfileIndexRoute = PProfileIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PProfileRouteRoute,
+} as any)
+const PProfileInterestsRoute = PProfileInterestsRouteImport.update({
+  id: '/interests',
+  path: '/interests',
+  getParentRoute: () => PProfileRouteRoute,
+} as any)
+const PProfileSearchRoute = PProfileSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => PProfileRouteRoute,
+} as any)
+const PProfileArchiveIndexRoute = PProfileArchiveIndexRouteImport.update({
+  id: '/archive/',
+  path: '/archive/',
+  getParentRoute: () => PProfileRouteRoute,
+} as any)
+const PProfileArchiveDayRoute = PProfileArchiveDayRouteImport.update({
+  id: '/archive/$day',
+  path: '/archive/$day',
+  getParentRoute: () => PProfileRouteRoute,
+} as any)
+const PProfileArticlesIdRoute = PProfileArticlesIdRouteImport.update({
+  id: '/articles/$id',
+  path: '/articles/$id',
+  getParentRoute: () => PProfileRouteRoute,
+} as any)
+const PProfileDeepDivesIndexRoute = PProfileDeepDivesIndexRouteImport.update({
+  id: '/deep-dives/',
+  path: '/deep-dives/',
+  getParentRoute: () => PProfileRouteRoute,
+} as any)
+const PProfileDeepDivesIdRoute = PProfileDeepDivesIdRouteImport.update({
+  id: '/deep-dives/$id',
+  path: '/deep-dives/$id',
+  getParentRoute: () => PProfileRouteRoute,
+} as any)
+const PProfileArticlesIdChatRoute = PProfileArticlesIdChatRouteImport.update({
+  id: '/articles/$id_/chat',
+  path: '/articles/$id/chat',
+  getParentRoute: () => PProfileRouteRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -90,12 +150,22 @@ export interface FileRoutesByFullPath {
   '/search': typeof SearchRoute
   '/sources': typeof SourcesRoute
   '/status': typeof StatusRoute
+  '/p/$profile': typeof PProfileRouteRouteWithChildren
   '/archive/$day': typeof ArchiveDayRoute
   '/articles/$id': typeof ArticlesIdRoute
   '/deep-dives/$id': typeof DeepDivesIdRoute
   '/archive/': typeof ArchiveIndexRoute
   '/deep-dives/': typeof DeepDivesIndexRoute
   '/articles/$id/chat': typeof ArticlesIdChatRoute
+  '/p/$profile/interests': typeof PProfileInterestsRoute
+  '/p/$profile/search': typeof PProfileSearchRoute
+  '/p/$profile/': typeof PProfileIndexRoute
+  '/p/$profile/archive/$day': typeof PProfileArchiveDayRoute
+  '/p/$profile/articles/$id': typeof PProfileArticlesIdRoute
+  '/p/$profile/deep-dives/$id': typeof PProfileDeepDivesIdRoute
+  '/p/$profile/archive/': typeof PProfileArchiveIndexRoute
+  '/p/$profile/deep-dives/': typeof PProfileDeepDivesIndexRoute
+  '/p/$profile/articles/$id/chat': typeof PProfileArticlesIdChatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -110,6 +180,15 @@ export interface FileRoutesByTo {
   '/archive': typeof ArchiveIndexRoute
   '/deep-dives': typeof DeepDivesIndexRoute
   '/articles/$id/chat': typeof ArticlesIdChatRoute
+  '/p/$profile/interests': typeof PProfileInterestsRoute
+  '/p/$profile/search': typeof PProfileSearchRoute
+  '/p/$profile': typeof PProfileIndexRoute
+  '/p/$profile/archive/$day': typeof PProfileArchiveDayRoute
+  '/p/$profile/articles/$id': typeof PProfileArticlesIdRoute
+  '/p/$profile/deep-dives/$id': typeof PProfileDeepDivesIdRoute
+  '/p/$profile/archive': typeof PProfileArchiveIndexRoute
+  '/p/$profile/deep-dives': typeof PProfileDeepDivesIndexRoute
+  '/p/$profile/articles/$id/chat': typeof PProfileArticlesIdChatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -119,12 +198,22 @@ export interface FileRoutesById {
   '/search': typeof SearchRoute
   '/sources': typeof SourcesRoute
   '/status': typeof StatusRoute
+  '/p/$profile': typeof PProfileRouteRouteWithChildren
   '/archive/$day': typeof ArchiveDayRoute
   '/articles/$id': typeof ArticlesIdRoute
   '/deep-dives/$id': typeof DeepDivesIdRoute
   '/archive/': typeof ArchiveIndexRoute
   '/deep-dives/': typeof DeepDivesIndexRoute
   '/articles/$id_/chat': typeof ArticlesIdChatRoute
+  '/p/$profile/interests': typeof PProfileInterestsRoute
+  '/p/$profile/search': typeof PProfileSearchRoute
+  '/p/$profile/': typeof PProfileIndexRoute
+  '/p/$profile/archive/$day': typeof PProfileArchiveDayRoute
+  '/p/$profile/articles/$id': typeof PProfileArticlesIdRoute
+  '/p/$profile/deep-dives/$id': typeof PProfileDeepDivesIdRoute
+  '/p/$profile/archive/': typeof PProfileArchiveIndexRoute
+  '/p/$profile/deep-dives/': typeof PProfileDeepDivesIndexRoute
+  '/p/$profile/articles/$id_/chat': typeof PProfileArticlesIdChatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -135,12 +224,22 @@ export interface FileRouteTypes {
     | '/search'
     | '/sources'
     | '/status'
+    | '/p/$profile'
     | '/archive/$day'
     | '/articles/$id'
     | '/deep-dives/$id'
     | '/archive/'
     | '/deep-dives/'
     | '/articles/$id/chat'
+    | '/p/$profile/interests'
+    | '/p/$profile/search'
+    | '/p/$profile/'
+    | '/p/$profile/archive/$day'
+    | '/p/$profile/articles/$id'
+    | '/p/$profile/deep-dives/$id'
+    | '/p/$profile/archive/'
+    | '/p/$profile/deep-dives/'
+    | '/p/$profile/articles/$id/chat'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -155,6 +254,15 @@ export interface FileRouteTypes {
     | '/archive'
     | '/deep-dives'
     | '/articles/$id/chat'
+    | '/p/$profile/interests'
+    | '/p/$profile/search'
+    | '/p/$profile'
+    | '/p/$profile/archive/$day'
+    | '/p/$profile/articles/$id'
+    | '/p/$profile/deep-dives/$id'
+    | '/p/$profile/archive'
+    | '/p/$profile/deep-dives'
+    | '/p/$profile/articles/$id/chat'
   id:
     | '__root__'
     | '/'
@@ -163,12 +271,22 @@ export interface FileRouteTypes {
     | '/search'
     | '/sources'
     | '/status'
+    | '/p/$profile'
     | '/archive/$day'
     | '/articles/$id'
     | '/deep-dives/$id'
     | '/archive/'
     | '/deep-dives/'
     | '/articles/$id_/chat'
+    | '/p/$profile/interests'
+    | '/p/$profile/search'
+    | '/p/$profile/'
+    | '/p/$profile/archive/$day'
+    | '/p/$profile/articles/$id'
+    | '/p/$profile/deep-dives/$id'
+    | '/p/$profile/archive/'
+    | '/p/$profile/deep-dives/'
+    | '/p/$profile/articles/$id_/chat'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -178,6 +296,7 @@ export interface RootRouteChildren {
   SearchRoute: typeof SearchRoute
   SourcesRoute: typeof SourcesRoute
   StatusRoute: typeof StatusRoute
+  PProfileRouteRoute: typeof PProfileRouteRouteWithChildren
   ArchiveDayRoute: typeof ArchiveDayRoute
   ArticlesIdRoute: typeof ArticlesIdRoute
   DeepDivesIdRoute: typeof DeepDivesIdRoute
@@ -265,6 +384,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DeepDivesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/p/$profile': {
+      id: '/p/$profile'
+      path: '/p/$profile'
+      fullPath: '/p/$profile'
+      preLoaderRoute: typeof PProfileRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/articles/$id_/chat': {
       id: '/articles/$id_/chat'
       path: '/articles/$id/chat'
@@ -272,8 +398,99 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ArticlesIdChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/p/$profile/': {
+      id: '/p/$profile/'
+      path: '/'
+      fullPath: '/p/$profile/'
+      preLoaderRoute: typeof PProfileIndexRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
+    '/p/$profile/interests': {
+      id: '/p/$profile/interests'
+      path: '/interests'
+      fullPath: '/p/$profile/interests'
+      preLoaderRoute: typeof PProfileInterestsRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
+    '/p/$profile/search': {
+      id: '/p/$profile/search'
+      path: '/search'
+      fullPath: '/p/$profile/search'
+      preLoaderRoute: typeof PProfileSearchRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
+    '/p/$profile/archive/': {
+      id: '/p/$profile/archive/'
+      path: '/archive'
+      fullPath: '/p/$profile/archive/'
+      preLoaderRoute: typeof PProfileArchiveIndexRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
+    '/p/$profile/archive/$day': {
+      id: '/p/$profile/archive/$day'
+      path: '/archive/$day'
+      fullPath: '/p/$profile/archive/$day'
+      preLoaderRoute: typeof PProfileArchiveDayRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
+    '/p/$profile/articles/$id': {
+      id: '/p/$profile/articles/$id'
+      path: '/articles/$id'
+      fullPath: '/p/$profile/articles/$id'
+      preLoaderRoute: typeof PProfileArticlesIdRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
+    '/p/$profile/deep-dives/': {
+      id: '/p/$profile/deep-dives/'
+      path: '/deep-dives'
+      fullPath: '/p/$profile/deep-dives/'
+      preLoaderRoute: typeof PProfileDeepDivesIndexRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
+    '/p/$profile/deep-dives/$id': {
+      id: '/p/$profile/deep-dives/$id'
+      path: '/deep-dives/$id'
+      fullPath: '/p/$profile/deep-dives/$id'
+      preLoaderRoute: typeof PProfileDeepDivesIdRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
+    '/p/$profile/articles/$id_/chat': {
+      id: '/p/$profile/articles/$id_/chat'
+      path: '/articles/$id/chat'
+      fullPath: '/p/$profile/articles/$id/chat'
+      preLoaderRoute: typeof PProfileArticlesIdChatRouteImport
+      parentRoute: typeof PProfileRouteRoute
+    }
   }
 }
+
+interface PProfileRouteRouteChildren {
+  PProfileInterestsRoute: typeof PProfileInterestsRoute
+  PProfileSearchRoute: typeof PProfileSearchRoute
+  PProfileIndexRoute: typeof PProfileIndexRoute
+  PProfileArchiveDayRoute: typeof PProfileArchiveDayRoute
+  PProfileArticlesIdRoute: typeof PProfileArticlesIdRoute
+  PProfileDeepDivesIdRoute: typeof PProfileDeepDivesIdRoute
+  PProfileArchiveIndexRoute: typeof PProfileArchiveIndexRoute
+  PProfileDeepDivesIndexRoute: typeof PProfileDeepDivesIndexRoute
+  PProfileArticlesIdChatRoute: typeof PProfileArticlesIdChatRoute
+}
+
+const PProfileRouteRouteChildren: PProfileRouteRouteChildren = {
+  PProfileInterestsRoute: PProfileInterestsRoute,
+  PProfileSearchRoute: PProfileSearchRoute,
+  PProfileIndexRoute: PProfileIndexRoute,
+  PProfileArchiveDayRoute: PProfileArchiveDayRoute,
+  PProfileArticlesIdRoute: PProfileArticlesIdRoute,
+  PProfileDeepDivesIdRoute: PProfileDeepDivesIdRoute,
+  PProfileArchiveIndexRoute: PProfileArchiveIndexRoute,
+  PProfileDeepDivesIndexRoute: PProfileDeepDivesIndexRoute,
+  PProfileArticlesIdChatRoute: PProfileArticlesIdChatRoute,
+}
+
+const PProfileRouteRouteWithChildren = PProfileRouteRoute._addFileChildren(
+  PProfileRouteRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -282,6 +499,7 @@ const rootRouteChildren: RootRouteChildren = {
   SearchRoute: SearchRoute,
   SourcesRoute: SourcesRoute,
   StatusRoute: StatusRoute,
+  PProfileRouteRoute: PProfileRouteRouteWithChildren,
   ArchiveDayRoute: ArchiveDayRoute,
   ArticlesIdRoute: ArticlesIdRoute,
   DeepDivesIdRoute: DeepDivesIdRoute,

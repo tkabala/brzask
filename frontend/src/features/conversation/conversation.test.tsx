@@ -13,7 +13,7 @@ const talked: ConversationOut = demo
 const id = talked.article.id
 const quiet = briefs.find((b) => b.article.id !== id)?.article
 if (!quiet) throw new Error('a second demo brief needed')
-const chat = (articleId: number) => `/articles/${String(articleId)}/chat`
+const chat = (articleId: number) => `/p/main/articles/${String(articleId)}/chat`
 
 const empty: ConversationOut = { ...talked, messages: [] }
 const at = '2026-11-24T08:00:00Z'
@@ -49,15 +49,19 @@ async function questionField() {
 
 describe('conversation page', () => {
   it('an empty conversation offers three starters and sends the tapped one', async () => {
-    const api = loggedInApi({ 'GET /api/v1/articles/:id/conversation': () => json(empty) })
+    const api = loggedInApi({
+      'GET /api/v1/profiles/main/articles/:id/conversation': () => json(empty),
+    })
     renderApp(chat(id))
     expect(await screen.findByRole('button', { name: 'Explain it more simply' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'What are the weak points?' })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: 'What does this mean for me?' }))
     await waitFor(() => {
-      expect(api.sent('POST /api/v1/articles/:id/conversation/messages')).toHaveLength(1)
+      expect(
+        api.sent('POST /api/v1/profiles/main/articles/:id/conversation/messages'),
+      ).toHaveLength(1)
     })
-    const [sent] = api.sent('POST /api/v1/articles/:id/conversation/messages')
+    const [sent] = api.sent('POST /api/v1/profiles/main/articles/:id/conversation/messages')
     expect(await sent?.json()).toEqual({ text: 'What does this mean for me?' })
   })
 
@@ -65,9 +69,9 @@ describe('conversation page', () => {
     let answer: (response: Response) => void = () => undefined
     let stored = false
     loggedInApi({
-      'GET /api/v1/articles/:id/conversation': () =>
+      'GET /api/v1/profiles/main/articles/:id/conversation': () =>
         json(stored ? withRows(question, answered()) : empty),
-      'POST /api/v1/articles/:id/conversation/messages': () =>
+      'POST /api/v1/profiles/main/articles/:id/conversation/messages': () =>
         new Promise<Response>((resolve) => {
           answer = (response) => {
             stored = true
@@ -126,15 +130,17 @@ describe('conversation page', () => {
       within(list).getByRole('button', { name: 'Can the proxy run next to each client?' }),
     )
     await waitFor(() => {
-      expect(api.sent('POST /api/v1/articles/:id/conversation/messages')).toHaveLength(1)
+      expect(
+        api.sent('POST /api/v1/profiles/main/articles/:id/conversation/messages'),
+      ).toHaveLength(1)
     })
-    const [sent] = api.sent('POST /api/v1/articles/:id/conversation/messages')
+    const [sent] = api.sent('POST /api/v1/profiles/main/articles/:id/conversation/messages')
     expect(await sent?.json()).toEqual({ text: 'Can the proxy run next to each client?' })
   })
 
   it('send is disabled when can_ask is false, with the reason', async () => {
     loggedInApi({
-      'GET /api/v1/articles/:id/conversation': () =>
+      'GET /api/v1/profiles/main/articles/:id/conversation': () =>
         json({ ...empty, can_ask: false, reason: 'the daily spending limit is reached' }),
     })
     const user = userEvent.setup()
@@ -147,7 +153,7 @@ describe('conversation page', () => {
 
   it('send is disabled while an answer is in progress', async () => {
     loggedInApi({
-      'GET /api/v1/articles/:id/conversation': () =>
+      'GET /api/v1/profiles/main/articles/:id/conversation': () =>
         json(withRows(question, answered({ status: 'answering', answer: null }))),
     })
     const user = userEvent.setup()
@@ -172,7 +178,9 @@ describe('conversation page', () => {
         suggestions: [],
       },
     })
-    loggedInApi({ 'GET /api/v1/articles/:id/conversation': () => json(withRows(question, thin)) })
+    loggedInApi({
+      'GET /api/v1/profiles/main/articles/:id/conversation': () => json(withRows(question, thin)),
+    })
     renderApp(chat(id))
     expect(await screen.findByText('The material does not answer this.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Search the web and the archive' })).toHaveAttribute(
@@ -183,7 +191,8 @@ describe('conversation page', () => {
 
   it('its label follows web_search', async () => {
     loggedInApi({
-      'GET /api/v1/articles/:id/conversation': () => json({ ...talked, web_search: false }),
+      'GET /api/v1/profiles/main/articles/:id/conversation': () =>
+        json({ ...talked, web_search: false }),
     })
     renderApp(chat(id))
     expect(await screen.findByRole('button', { name: 'Search the archive' })).toBeInTheDocument()
@@ -192,7 +201,7 @@ describe('conversation page', () => {
   it('searching refetches every 5 s until done and then shows the answer with its note', async () => {
     let calls = 0
     const api = loggedInApi({
-      'GET /api/v1/articles/:id/conversation': () => {
+      'GET /api/v1/profiles/main/articles/:id/conversation': () => {
         calls += 1
         return json(
           calls === 1
@@ -208,7 +217,7 @@ describe('conversation page', () => {
                 ),
         )
       },
-      'POST /api/v1/conversation-messages/:id/search': () =>
+      'POST /api/v1/profiles/main/conversation-messages/:id/search': () =>
         json(answered({ status: 'searching' }), 202),
     })
     renderApp(chat(id))
@@ -216,7 +225,7 @@ describe('conversation page', () => {
       await screen.findByRole('button', { name: 'Search the web and the archive' }),
     )
     expect(await screen.findByText('Searching…')).toBeInTheDocument()
-    expect(api.sent('POST /api/v1/conversation-messages/12/search')).toHaveLength(1)
+    expect(api.sent('POST /api/v1/profiles/main/conversation-messages/12/search')).toHaveLength(1)
     expect(
       await screen.findByText('The search found nothing new.', {}, { timeout: 8000 }),
     ).toBeInTheDocument()
@@ -227,27 +236,27 @@ describe('conversation page', () => {
   it('a failed answer offers try again', async () => {
     const failed = answered({ status: 'failed', answer: null, error: 'the model took too long' })
     const api = loggedInApi({
-      'GET /api/v1/articles/:id/conversation': () => json(withRows(question, failed)),
-      'POST /api/v1/conversation-messages/:id/retry': () => json(answered()),
+      'GET /api/v1/profiles/main/articles/:id/conversation': () => json(withRows(question, failed)),
+      'POST /api/v1/profiles/main/conversation-messages/:id/retry': () => json(answered()),
     })
     renderApp(chat(id))
     expect(await screen.findByText('the model took too long')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => {
-      expect(api.sent('POST /api/v1/conversation-messages/12/retry')).toHaveLength(1)
+      expect(api.sent('POST /api/v1/profiles/main/conversation-messages/12/retry')).toHaveLength(1)
     })
   })
 
   it('a 409 shows the in-progress message and keeps the typed text', async () => {
     let posted = false
     loggedInApi({
-      'GET /api/v1/articles/:id/conversation': () =>
+      'GET /api/v1/profiles/main/articles/:id/conversation': () =>
         json(
           posted
             ? withRows(question, answered({ status: 'answering', answer: null }))
             : withRows(question, answered()),
         ),
-      'POST /api/v1/articles/:id/conversation/messages': () => {
+      'POST /api/v1/profiles/main/articles/:id/conversation/messages': () => {
         posted = true
         return problem(409, 'Conflict', 'an answer is still being written')
       },
@@ -271,7 +280,7 @@ describe('conversation page', () => {
   })
 
   it('has no export before an answer', async () => {
-    loggedInApi({ 'GET /api/v1/articles/:id/conversation': () => json(empty) })
+    loggedInApi({ 'GET /api/v1/profiles/main/articles/:id/conversation': () => json(empty) })
     renderApp(chat(id))
     await screen.findByRole('button', { name: 'Explain it more simply' })
     expect(screen.queryByRole('link', { name: 'Download .md' })).not.toBeInTheDocument()
@@ -281,19 +290,19 @@ describe('conversation page', () => {
 describe('ask entry', () => {
   it('the brief page shows Ask with the question count', async () => {
     loggedInApi({})
-    renderApp(`/articles/${String(id)}`)
+    renderApp(`/p/main/articles/${String(id)}`)
     expect(await screen.findByRole('link', { name: 'Ask (2)' })).toHaveAttribute('href', chat(id))
   })
 
   it('shows plain Ask without questions', async () => {
     loggedInApi({})
-    renderApp(`/articles/${String(quiet.id)}`)
+    renderApp(`/p/main/articles/${String(quiet.id)}`)
     expect(await screen.findByRole('link', { name: 'Ask' })).toBeInTheDocument()
   })
 
   it('the report page offers Ask too', async () => {
     loggedInApi({})
-    renderApp('/deep-dives/1')
+    renderApp('/p/main/deep-dives/1')
     expect(await screen.findByRole('link', { name: 'Ask (2)' })).toBeInTheDocument()
   })
 })

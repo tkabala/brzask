@@ -16,7 +16,7 @@ if (!briefed) throw new Error('no demo brief')
 describe('go deeper', () => {
   it('starts a dive with the typed focus', async () => {
     const api = loggedInApi({})
-    renderApp(`/articles/${String(briefed.id)}`)
+    renderApp(`/p/main/articles/${String(briefed.id)}`)
 
     const input = await screen.findByRole('textbox', { name: 'What to focus on' })
     await waitFor(() => {
@@ -26,47 +26,49 @@ describe('go deeper', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Write a report' }))
 
     await waitFor(() => {
-      expect(api.sent('POST /api/v1/articles/:id/deep-dives')).toHaveLength(1)
+      expect(api.sent('POST /api/v1/profiles/main/articles/:id/deep-dives')).toHaveLength(1)
     })
-    const [request] = api.sent('POST /api/v1/articles/:id/deep-dives')
+    const [request] = api.sent('POST /api/v1/profiles/main/articles/:id/deep-dives')
     expect(await request?.json()).toEqual({ focus: 'for Proxmox' })
     expect(await screen.findByRole('link', { name: /for Proxmox/ })).toBeInTheDocument()
   })
 
   it('starts one without a focus', async () => {
     const api = loggedInApi({})
-    renderApp(`/articles/${String(briefed.id)}`)
+    renderApp(`/p/main/articles/${String(briefed.id)}`)
     const button = await screen.findByRole('button', { name: 'Write a report' })
     await waitFor(() => {
       expect(button).toBeEnabled()
     })
     await userEvent.click(button)
     await waitFor(() => {
-      expect(api.sent('POST /api/v1/articles/:id/deep-dives')).toHaveLength(1)
+      expect(api.sent('POST /api/v1/profiles/main/articles/:id/deep-dives')).toHaveLength(1)
     })
-    expect(await api.sent('POST /api/v1/articles/:id/deep-dives')[0]?.json()).toEqual({ focus: '' })
+    expect(await api.sent('POST /api/v1/profiles/main/articles/:id/deep-dives')[0]?.json()).toEqual(
+      { focus: '' },
+    )
   })
 
   it('is disabled with the reason when it cannot start', async () => {
     loggedInApi({
-      'GET /api/v1/articles/:id/deep-dives': () =>
+      'GET /api/v1/profiles/main/articles/:id/deep-dives': () =>
         json({ items: [], can_start: false, reason: 'the daily spending limit is reached' }),
     })
-    renderApp(`/articles/${String(briefed.id)}`)
+    renderApp(`/p/main/articles/${String(briefed.id)}`)
     expect(await screen.findByText('the daily spending limit is reached')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Write a report' })).toBeDisabled()
   })
 
   it("shows the server's message for a duplicate", async () => {
     loggedInApi({
-      'POST /api/v1/articles/:id/deep-dives': () =>
+      'POST /api/v1/profiles/main/articles/:id/deep-dives': () =>
         problem(
           409,
           'Conflict',
           'a deep dive of this article with the same focus is already being written',
         ),
     })
-    renderApp(`/articles/${String(briefed.id)}`)
+    renderApp(`/p/main/articles/${String(briefed.id)}`)
     const button = await screen.findByRole('button', { name: 'Write a report' })
     await waitFor(() => {
       expect(button).toBeEnabled()
@@ -79,7 +81,7 @@ describe('go deeper', () => {
 describe('deep dives list and badge', () => {
   it('shows the unread count in the nav and marks unread dives', async () => {
     loggedInApi({})
-    renderApp('/deep-dives')
+    renderApp('/p/main/deep-dives')
     const nav = await screen.findByRole('navigation')
     expect(await within(nav).findByLabelText('1 unread deep dive')).toHaveTextContent('1')
     const link = await screen.findByRole('link', { name: done.article.title })
@@ -89,9 +91,10 @@ describe('deep dives list and badge', () => {
 
   it('hides the badge when nothing is unread', async () => {
     loggedInApi({
-      'GET /api/v1/deep-dives': () => json({ items: [], next_cursor: null, unread: 0, active: 0 }),
+      'GET /api/v1/profiles/main/deep-dives': () =>
+        json({ items: [], next_cursor: null, unread: 0, active: 0 }),
     })
-    renderApp('/deep-dives')
+    renderApp('/p/main/deep-dives')
     expect(await screen.findByText(/No deep dives yet/)).toBeInTheDocument()
     expect(screen.queryByLabelText(/unread deep dive/)).not.toBeInTheDocument()
   })
@@ -102,23 +105,23 @@ describe('deep dives list paging', () => {
     const [first, second] = deepDives
     if (!first || !second) throw new Error('two demo dives needed')
     const api = loggedInApi({
-      'GET /api/v1/deep-dives': (request) =>
+      'GET /api/v1/profiles/main/deep-dives': (request) =>
         new URL(request.url).searchParams.get('cursor') === 'next'
           ? json({ items: [second], next_cursor: null, unread: 0, active: 0 })
           : json({ items: [first], next_cursor: 'next', unread: 0, active: 0 }),
     })
-    renderApp('/deep-dives')
+    renderApp('/p/main/deep-dives')
     await userEvent.click(await screen.findByRole('button', { name: 'Load more' }))
     expect(await screen.findByRole('link', { name: second.article.title })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
-    expect(api.sent('GET /api/v1/deep-dives').length).toBeGreaterThanOrEqual(2)
+    expect(api.sent('GET /api/v1/profiles/main/deep-dives').length).toBeGreaterThanOrEqual(2)
   })
 })
 
 describe('deep dive page', () => {
   it('renders the report with its sources and marks it read once', async () => {
     const api = loggedInApi({})
-    renderApp(`/deep-dives/${String(done.id)}`)
+    renderApp(`/p/main/deep-dives/${String(done.id)}`)
 
     expect(await screen.findByRole('heading', { name: 'Background' })).toBeInTheDocument()
     const report = done.report
@@ -143,14 +146,14 @@ describe('deep dive page', () => {
     )
 
     await waitFor(() => {
-      expect(api.sent('POST /api/v1/deep-dives/:id/read')).toHaveLength(1)
+      expect(api.sent('POST /api/v1/profiles/main/deep-dives/:id/read')).toHaveLength(1)
     })
   })
 
   it('copies the Markdown to the clipboard', async () => {
     loggedInApi({})
     const user = userEvent.setup()
-    renderApp(`/deep-dives/${String(done.id)}`)
+    renderApp(`/p/main/deep-dives/${String(done.id)}`)
     await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }))
     expect(await screen.findByText('Copied')).toBeInTheDocument()
     expect(await navigator.clipboard.readText()).toBe(`# ${done.article.title}\n`)
@@ -158,17 +161,18 @@ describe('deep dive page', () => {
 
   it('says so when the export cannot be read', async () => {
     loggedInApi({
-      'GET /api/v1/deep-dives/:id/markdown': () => problem(500, 'Internal Server Error', 'boom'),
+      'GET /api/v1/profiles/main/deep-dives/:id/markdown': () =>
+        problem(500, 'Internal Server Error', 'boom'),
     })
     const user = userEvent.setup()
-    renderApp(`/deep-dives/${String(done.id)}`)
+    renderApp(`/p/main/deep-dives/${String(done.id)}`)
     await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }))
     expect(await screen.findByText('Could not export it.')).toBeInTheDocument()
   })
 
   it('offers share only where the browser can share', async () => {
     loggedInApi({})
-    renderApp(`/deep-dives/${String(done.id)}`)
+    renderApp(`/p/main/deep-dives/${String(done.id)}`)
     await screen.findByRole('button', { name: 'Copy as Markdown' })
     expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
   })
@@ -177,12 +181,12 @@ describe('deep dive page', () => {
     let calls = 0
     const running = { ...done, status: 'running', report: null, sources: [], finished_at: null }
     loggedInApi({
-      'GET /api/v1/deep-dives/:id': () => {
+      'GET /api/v1/profiles/main/deep-dives/:id': () => {
         calls += 1
         return json(calls === 1 ? running : done)
       },
     })
-    renderApp(`/deep-dives/${String(done.id)}`)
+    renderApp(`/p/main/deep-dives/${String(done.id)}`)
     expect(await screen.findByText('Writing…')).toBeInTheDocument()
     expect(
       await screen.findByRole('heading', { name: 'Background' }, { timeout: 8000 }),
@@ -192,15 +196,15 @@ describe('deep dive page', () => {
   it('offers to try a failed dive again', async () => {
     const failed = { ...done, id: 9, status: 'failed', report: null, error: 'LLMError: down' }
     const api = loggedInApi({
-      'GET /api/v1/deep-dives/9': () => json(failed),
-      'POST /api/v1/deep-dives/9/retry': () =>
+      'GET /api/v1/profiles/main/deep-dives/9': () => json(failed),
+      'POST /api/v1/profiles/main/deep-dives/9/retry': () =>
         json({ ...failed, id: 10, status: 'queued', error: null }, 202),
     })
-    renderApp('/deep-dives/9')
+    renderApp('/p/main/deep-dives/9')
     expect(await screen.findByText('LLMError: down')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => {
-      expect(api.sent('POST /api/v1/deep-dives/9/retry')).toHaveLength(1)
+      expect(api.sent('POST /api/v1/profiles/main/deep-dives/9/retry')).toHaveLength(1)
     })
   })
 })

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { ArticleOut } from '@/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { useProfile } from '@/lib/profile'
 
 interface Props {
   article: ArticleOut
@@ -18,6 +19,7 @@ interface Props {
 /** One article of a digest. Its title leads to the article's brief when there
  * is one, otherwise to the original through `open_url`, which records the open. */
 export function ArticleCard({ article, onOpen, renderWhy }: Props) {
+  const profile = useProfile()
   const { t } = useTranslation()
   const [showWhy, setShowWhy] = useState(false)
   const whyId = useId()
@@ -36,8 +38,8 @@ export function ArticleCard({ article, onOpen, renderWhy }: Props) {
             <h2 className="text-lg leading-snug font-semibold">
               {article.has_brief ? (
                 <Link
-                  to="/articles/$id"
-                  params={{ id: String(article.id) }}
+                  to="/p/$profile/articles/$id"
+                  params={{ profile, id: String(article.id) }}
                   className="hover:underline"
                 >
                   {article.title}

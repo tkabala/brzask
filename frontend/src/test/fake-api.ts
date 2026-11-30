@@ -28,7 +28,8 @@ export const loggedOut: SessionOut = {
 export const loggedIn: SessionOut = {
   mode: 'password',
   authenticated: true,
-  user: null,
+  user: 'owner',
+  role: 'admin',
   csrf_token: 'csrf-1',
   expires_at: '2026-11-20T09:00:00Z',
 }

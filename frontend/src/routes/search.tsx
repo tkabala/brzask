@@ -1,35 +1,21 @@
-import { useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import { z } from 'zod'
+import { createFileRoute, Navigate } from '@tanstack/react-router'
 
-import { searchOptions } from '@/client/@tanstack/react-query.gen'
-import { ProblemMessage } from '@/components/problem-message'
-import { SearchView } from '@/features/search/search-view'
+import { ToProfile } from '@/components/to-profile'
 
+// A bookmark from before pages had a profile in their path.
 export const Route = createFileRoute('/search')({
-  validateSearch: z.object({ q: z.string().optional() }),
-  component: SearchPage,
+  validateSearch: (search: Record<string, unknown>): { q?: string } =>
+    typeof search.q === 'string' ? { q: search.q } : {},
+  component: Legacy,
 })
 
-function SearchPage() {
-  const { q = '' } = Route.useSearch()
-  const navigate = Route.useNavigate()
-  const results = useQuery({ ...searchOptions({ query: { q } }), enabled: q !== '' })
-
+function Legacy() {
+  const search = Route.useSearch()
   return (
-    <>
-      {/* Keyed by the query, so going back in history refills the box. */}
-      <SearchView
-        key={q}
-        query={q}
-        results={results.data ?? null}
-        onSearch={(query) => void navigate({ search: { q: query } })}
-      />
-      {results.isError ? (
-        <div className="mt-4">
-          <ProblemMessage error={results.error} onRetry={() => void results.refetch()} />
-        </div>
-      ) : null}
-    </>
+    <ToProfile
+      go={(profile) => (
+        <Navigate to="/p/$profile/search" params={{ profile }} search={search} replace />
+      )}
+    />
   )
 }

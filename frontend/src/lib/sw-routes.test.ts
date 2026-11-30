@@ -3,14 +3,14 @@ import { NOT_THE_APP } from './sw-routes'
 const servedByApi = (url: string) => NOT_THE_APP.some((pattern) => pattern.test(url))
 
 it.each([
-  '/api/v1/digests/today',
+  '/api/v1/profiles/main/digests/today',
   '/open?id=1&sig=x',
   '/feed?token=t',
   '/healthz',
   '/readyz',
   '/?signin',
   '/archive?signin',
-  '/brzask/api/v1/digests/today',
+  '/brzask/api/v1/profiles/main/digests/today',
   '/brzask/open?id=1&sig=x',
   '/brzask/feed?token=t',
   '/brzask/readyz',

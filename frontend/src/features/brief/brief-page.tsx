@@ -10,14 +10,16 @@ import { ApiProblem } from '@/lib/api'
 
 import { BriefMissing, BriefView } from './brief-view'
 import { useMarkBriefOpened } from './use-mark-brief-opened'
+import { useSlug } from '@/lib/profile'
 
 const isNotFound = (error: unknown) => error instanceof ApiProblem && error.status === 404
 
 /** An article's brief from the API; viewing it is recorded once. A missing
  * brief (not written yet, or the article is gone) still offers the original. */
 export function BriefPage({ articleId }: { articleId: number }) {
+  const slug = useSlug()
   const valid = Number.isSafeInteger(articleId) && articleId > 0
-  const path = { path: { article_id: articleId } }
+  const path = { path: { ...slug, article_id: articleId } }
   const brief = useQuery({ ...getBriefOptions(path), enabled: valid })
   const missing = !valid || isNotFound(brief.error)
   const article = useQuery({ ...getArticleOptions(path), enabled: valid && missing })

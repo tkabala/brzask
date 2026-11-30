@@ -5,15 +5,18 @@ import { useTranslation } from 'react-i18next'
 import type { ArticleOut, BriefOut } from '@/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { formatOffset } from '@/lib/format'
+import { useProfile } from '@/lib/profile'
 
 /** Back where the reader came from, or to today's digest on a fresh visit. */
 function BackToDigest() {
+  const profile = useProfile()
   const { t } = useTranslation()
   const router = useRouter()
   const canGoBack = useCanGoBack()
   return (
     <Link
-      to="/"
+      to="/p/$profile"
+      params={{ profile }}
       className="text-sm text-muted-foreground hover:underline"
       onClick={(event) => {
         if (!canGoBack) return

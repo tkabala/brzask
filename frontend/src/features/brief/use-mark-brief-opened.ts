@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 
 import { recordBriefOpenMutation } from '@/client/@tanstack/react-query.gen'
 import { updateCachedArticle } from '@/features/digest/use-mark-opened'
+import { useSlug } from '@/lib/profile'
 
 /**
  * Records one view of an article's brief once `ready` (the brief is shown),
@@ -10,6 +11,7 @@ import { updateCachedArticle } from '@/features/digest/use-mark-opened'
  * when the brief went away) changes nothing on the page.
  */
 export function useMarkBriefOpened(articleId: number, ready: boolean): void {
+  const slug = useSlug()
   const queryClient = useQueryClient()
   const { mutate } = useMutation({
     ...recordBriefOpenMutation(),
@@ -25,6 +27,6 @@ export function useMarkBriefOpened(articleId: number, ready: boolean): void {
   useEffect(() => {
     if (!ready || recorded.current === articleId) return
     recorded.current = articleId
-    mutate({ path: { article_id: articleId } })
-  }, [articleId, ready, mutate])
+    mutate({ path: { ...slug, article_id: articleId } })
+  }, [articleId, ready, mutate, slug])
 }

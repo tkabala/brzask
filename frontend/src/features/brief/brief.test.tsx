@@ -24,7 +24,7 @@ const titled = (title: string) => (name: string) => name.includes(title)
 describe('brief page', () => {
   it('renders gist, points, caveats and the basis line', async () => {
     loggedInApi({})
-    renderApp(`/articles/${String(text.article.id)}`)
+    renderApp(`/p/main/articles/${String(text.article.id)}`)
 
     expect(
       await screen.findByRole('heading', { level: 1, name: text.article.title }),
@@ -43,7 +43,7 @@ describe('brief page', () => {
 
   it('lists chapters as links through open_url', async () => {
     loggedInApi({})
-    renderApp(`/articles/${String(video.article.id)}`)
+    renderApp(`/p/main/articles/${String(video.article.id)}`)
 
     const heading = await screen.findByRole('heading', { name: 'Chapters' })
     const list = heading.nextElementSibling
@@ -63,15 +63,15 @@ describe('brief page', () => {
 
   it('records the view once', async () => {
     const api = loggedInApi({})
-    renderApp(`/articles/${String(text.article.id)}`)
+    renderApp(`/p/main/articles/${String(text.article.id)}`)
 
     await screen.findByText(text.gist)
     await vi.waitFor(() => {
-      expect(api.sent('POST /api/v1/articles/:id/brief-open')).toHaveLength(1)
+      expect(api.sent('POST /api/v1/profiles/main/articles/:id/brief-open')).toHaveLength(1)
     })
     // The answer updates the cached brief, which renders the page again.
     await new Promise((resolve) => setTimeout(resolve, 50))
-    const posts = api.sent('POST /api/v1/articles/:id/brief-open')
+    const posts = api.sent('POST /api/v1/profiles/main/articles/:id/brief-open')
     expect(posts).toHaveLength(1)
     expect(nth(posts, 0).url).toContain(`/articles/${String(text.article.id)}/brief-open`)
     expect(nth(posts, 0).headers.get('X-CSRF-Token')).toBe('csrf-1')
@@ -79,9 +79,9 @@ describe('brief page', () => {
 
   it('offers the original when the brief is missing', async () => {
     loggedInApi({
-      'GET /api/v1/articles/:id/brief': () => problem(404, 'Not Found', 'no brief'),
+      'GET /api/v1/profiles/main/articles/:id/brief': () => problem(404, 'Not Found', 'no brief'),
     })
-    renderApp(`/articles/${String(unbriefed.id)}`)
+    renderApp(`/p/main/articles/${String(unbriefed.id)}`)
 
     expect(await screen.findByText('This article has no brief.')).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: 'Open original' })).toHaveAttribute(
@@ -93,7 +93,7 @@ describe('brief page', () => {
 
   it('says the brief is missing when the article is gone too', async () => {
     loggedInApi({})
-    renderApp('/articles/999999')
+    renderApp('/p/main/articles/999999')
 
     expect(await screen.findByText('This article has no brief.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Open original' })).not.toBeInTheDocument()
@@ -103,9 +103,10 @@ describe('brief page', () => {
   it('shows other errors as a problem with a retry', async () => {
     // A 4xx, which is not retried, so the problem shows at once.
     loggedInApi({
-      'GET /api/v1/articles/:id/brief': () => problem(403, 'Forbidden', 'Not for this reader.'),
+      'GET /api/v1/profiles/main/articles/:id/brief': () =>
+        problem(403, 'Forbidden', 'Not for this reader.'),
     })
-    renderApp(`/articles/${String(text.article.id)}`)
+    renderApp(`/p/main/articles/${String(text.article.id)}`)
 
     expect(await screen.findByText('Not for this reader.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
@@ -114,7 +115,8 @@ describe('brief page', () => {
   it('open original marks the article opened', async () => {
     // No brief view recorded, so only following the original marks the card.
     loggedInApi({
-      'POST /api/v1/articles/:id/brief-open': () => problem(404, 'Not Found', 'no brief'),
+      'POST /api/v1/profiles/main/articles/:id/brief-open': () =>
+        problem(404, 'Not Found', 'no brief'),
     })
     const user = userEvent.setup()
     renderApp('/')

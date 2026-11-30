@@ -21,13 +21,16 @@ import {
   watchReader,
 } from './offline-cache'
 
+// The generated keys carry the profile, so each profile's digest is kept apart.
+const MAIN = { path: { slug: 'main' } }
+
 const digest: DigestOut = { date: '2026-11-05', articles: [] }
 
 function filledClient(): QueryClient {
   const client = new QueryClient()
   client.setQueryData(getSessionStateQueryKey(), loggedIn)
-  client.setQueryData(getTodayDigestQueryKey(), digest)
-  client.setQueryData(listDigestsQueryKey(), [])
+  client.setQueryData(getTodayDigestQueryKey(MAIN), digest)
+  client.setQueryData(listDigestsQueryKey(MAIN), [])
   return client
 }
 
@@ -51,9 +54,9 @@ describe('the saved copy', () => {
     await save(filledClient())
 
     const restored = await restore()
-    expect(restored.getQueryData(getTodayDigestQueryKey())).toEqual(digest)
+    expect(restored.getQueryData(getTodayDigestQueryKey(MAIN))).toEqual(digest)
     expect(restored.getQueryData(getSessionStateQueryKey())).toMatchObject({ authenticated: true })
-    expect(restored.getQueryData(listDigestsQueryKey())).toBeUndefined()
+    expect(restored.getQueryData(listDigestsQueryKey(MAIN))).toBeUndefined()
   })
 
   it('never keeps the CSRF token', async () => {
@@ -66,12 +69,12 @@ describe('the saved copy', () => {
 
   it('leaves out a digest that failed', async () => {
     const client = new QueryClient()
-    const query = client.getQueryCache().build(client, { queryKey: getTodayDigestQueryKey() })
+    const query = client.getQueryCache().build(client, { queryKey: getTodayDigestQueryKey(MAIN) })
     query.setState({ status: 'error', error: new Error('down') })
     await save(client)
 
     const restored = await restore()
-    expect(restored.getQueryData(getTodayDigestQueryKey())).toBeUndefined()
+    expect(restored.getQueryData(getTodayDigestQueryKey(MAIN))).toBeUndefined()
   })
 
   it('is dropped by another version of the app', async () => {
@@ -81,7 +84,7 @@ describe('the saved copy', () => {
       ...persistOptions(createPersister(localStorage)),
       buster: 'another version',
     })
-    expect(restored.getQueryData(getTodayDigestQueryKey())).toBeUndefined()
+    expect(restored.getQueryData(getTodayDigestQueryKey(MAIN))).toBeUndefined()
   })
 
   it('is dropped after seven days', async () => {
@@ -89,7 +92,7 @@ describe('the saved copy', () => {
     vi.useFakeTimers({ now: Date.now() + MAX_AGE_MS + 1000 })
     try {
       const restored = await restore()
-      expect(restored.getQueryData(getTodayDigestQueryKey())).toBeUndefined()
+      expect(restored.getQueryData(getTodayDigestQueryKey(MAIN))).toBeUndefined()
     } finally {
       vi.useRealTimers()
     }
@@ -130,7 +133,7 @@ describe('the saved copy', () => {
       await persistQueryClientSave({ queryClient: client, ...options })
       expect(setItem).toHaveBeenCalledTimes(1)
 
-      client.setQueryData(getTodayDigestQueryKey(), { ...digest, date: '2026-11-06' })
+      client.setQueryData(getTodayDigestQueryKey(MAIN), { ...digest, date: '2026-11-06' })
       await persistQueryClientSave({ queryClient: client, ...options })
       expect(setItem).toHaveBeenCalledTimes(2)
     } finally {
@@ -164,7 +167,7 @@ describe('the saved copy', () => {
     forgetSaved(client, localStorage)
 
     expect(localStorage.getItem(CACHE_KEY)).toBeNull()
-    expect(client.getQueryData(getTodayDigestQueryKey())).toBeUndefined()
+    expect(client.getQueryData(getTodayDigestQueryKey(MAIN))).toBeUndefined()
   })
 })
 
@@ -180,7 +183,7 @@ describe('another reader', () => {
     client.setQueryData(getSessionStateQueryKey(), as('bob'))
 
     expect(localStorage.getItem(CACHE_KEY)).toBeNull()
-    expect(client.getQueryData(getTodayDigestQueryKey())).toBeUndefined()
+    expect(client.getQueryData(getTodayDigestQueryKey(MAIN))).toBeUndefined()
     stop()
   })
 
@@ -193,7 +196,7 @@ describe('another reader', () => {
     client.setQueryData(getSessionStateQueryKey(), as('alice'))
 
     expect(localStorage.getItem(CACHE_KEY)).not.toBeNull()
-    expect(client.getQueryData(getTodayDigestQueryKey())).toEqual(digest)
+    expect(client.getQueryData(getTodayDigestQueryKey(MAIN))).toEqual(digest)
     stop()
   })
 })

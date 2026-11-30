@@ -14,11 +14,11 @@ test('the login refuses a wrong password, then shows today’s digest', async ({
 })
 
 const SCREENS = [
-  ['/', 'Today'],
-  ['/archive', 'Archive'],
-  ['/search', 'Search'],
+  ['/p/main', 'Today'],
+  ['/p/main/archive', 'Archive'],
+  ['/p/main/search', 'Search'],
   ['/sources', 'Sources'],
-  ['/interests', 'Interests'],
+  ['/p/main/interests', 'Interests'],
   ['/changes', 'Changes'],
   ['/status', 'Status'],
 ] as const
@@ -159,7 +159,7 @@ test('a pending source is approved', async ({ page }) => {
 
 test('reader notes are saved', async ({ page }) => {
   await logIn(page)
-  await page.goto('/interests')
+  await page.goto('/p/main/interests')
   await page.getByRole('button', { name: 'Edit: Homelab' }).click()
   const form = page.getByRole('form', { name: 'Homelab' })
   await form.getByLabel('Reader notes').fill('want: backup stories')
@@ -230,7 +230,7 @@ test('today’s digest is readable offline, until logging out', async ({ page, c
   await expectAccessible(page)
 
   // Any other page opens in the app, and says it needs a connection.
-  await page.goto('/archive/2026-10-01')
+  await page.goto('/p/main/archive/2026-10-01')
   await expect(page.getByText('This page needs a connection.')).toBeVisible()
   // An article link is the API's, never the app's.
   await expect(page.goto(openUrl ?? '/open')).rejects.toThrow()

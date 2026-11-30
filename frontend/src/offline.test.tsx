@@ -54,7 +54,7 @@ describe('saved for offline', () => {
     await readTodayOnline()
     fakeApi({
       'GET /api/v1/auth/session': () => Response.error(),
-      'GET /api/v1/digests/today': () => Response.error(),
+      'GET /api/v1/profiles/main/digests/today': () => Response.error(),
     })
 
     renderApp('/', { persister: createPersister(localStorage) })
@@ -86,7 +86,8 @@ describe('saved for offline', () => {
     await readTodayOnline()
     fakeApi({
       'GET /api/v1/auth/session': () => json(loggedIn),
-      'GET /api/v1/digests/today': () => problem(401, 'Unauthorized', 'Log in first.'),
+      'GET /api/v1/profiles/main/digests/today': () =>
+        problem(401, 'Unauthorized', 'Log in first.'),
     })
 
     renderApp('/', { persister: createPersister(localStorage) })
@@ -136,7 +137,7 @@ describe('offline, the app says so', () => {
     await readTodayOnline()
     fakeApi({
       'GET /api/v1/auth/session': () => Response.error(),
-      'GET /api/v1/digests/today': () => Response.error(),
+      'GET /api/v1/profiles/main/digests/today': () => Response.error(),
     })
 
     renderApp('/', { persister: createPersister(localStorage) })
@@ -150,7 +151,7 @@ describe('offline, the app says so', () => {
     onlineManager.setOnline(false)
     fakeApi({})
 
-    renderApp('/archive', { persister: createPersister(localStorage) })
+    renderApp('/p/main/archive', { persister: createPersister(localStorage) })
 
     expect(await screen.findByText('This page needs a connection.')).toBeInTheDocument()
   })
@@ -214,7 +215,7 @@ describe('the saved copy and who reads it', () => {
     })
     fakeApi({
       'GET /api/v1/auth/session': () => json({ ...alice, user: 'bob', csrf_token: 'b' }),
-      'GET /api/v1/digests/today': async () => {
+      'GET /api/v1/profiles/main/digests/today': async () => {
         await answered
         return json({ date: digest.date, articles: [] })
       },

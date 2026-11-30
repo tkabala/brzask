@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { DigestDayOut } from '@/client/types.gen'
 import { Button } from '@/components/ui/button'
 import { formatDay } from '@/lib/format'
+import { useProfile } from '@/lib/profile'
 
 interface Props {
   days: DigestDayOut[]
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function ArchiveView({ days, hasMore, loadingMore = false, onMore }: Props) {
+  const profile = useProfile()
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'en'
   return (
@@ -24,7 +26,11 @@ export function ArchiveView({ days, hasMore, loadingMore = false, onMore }: Prop
         <ul className="mt-6 divide-y">
           {days.map((day) => (
             <li key={day.date} className="flex items-baseline justify-between gap-4 py-3">
-              <Link to="/archive/$day" params={{ day: day.date }} className="hover:underline">
+              <Link
+                to="/p/$profile/archive/$day"
+                params={{ profile, day: day.date }}
+                className="hover:underline"
+              >
                 {formatDay(day.date, language)}
               </Link>
               <span className="text-sm text-muted-foreground">

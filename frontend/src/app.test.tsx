@@ -30,7 +30,7 @@ describe('logging in', () => {
         session = loggedIn
         return json(loggedIn)
       },
-      'GET /api/v1/digests/today': () => json(emptyDigest),
+      'GET /api/v1/profiles/main/digests/today': () => json(emptyDigest),
     })
     const user = userEvent.setup()
     renderApp()
@@ -47,7 +47,9 @@ describe('logging in', () => {
 
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
     expect(await screen.findByText('No digest yet today.')).toBeInTheDocument()
-    expect(api.requests.some((r) => r.url.endsWith('/api/v1/digests/today'))).toBe(true)
+    expect(api.requests.some((r) => r.url.endsWith('/api/v1/profiles/main/digests/today'))).toBe(
+      true,
+    )
     expect(sent.at(-1)).toEqual({ username: 'owner', password: 'right' })
   })
 
@@ -144,7 +146,7 @@ describe('logged in', () => {
     }
     fakeApi({
       'GET /api/v1/auth/session': () => json(loggedIn),
-      'GET /api/v1/digests/today': () => json(digest),
+      'GET /api/v1/profiles/main/digests/today': () => json(digest),
     })
     renderApp()
 
@@ -156,7 +158,7 @@ describe('logged in', () => {
     let fail = true
     fakeApi({
       'GET /api/v1/auth/session': () => json(loggedIn),
-      'GET /api/v1/digests/today': () =>
+      'GET /api/v1/profiles/main/digests/today': () =>
         fail
           ? problem(503, 'Service Unavailable', 'The database is unreachable.')
           : json(emptyDigest),
@@ -176,7 +178,7 @@ describe('logged in', () => {
     let session: SessionOut = loggedIn
     fakeApi({
       'GET /api/v1/auth/session': () => json(session),
-      'GET /api/v1/digests/today': () => {
+      'GET /api/v1/profiles/main/digests/today': () => {
         session = loggedOut
         return problem(401, 'Unauthorized', 'Log in first.')
       },
@@ -190,7 +192,7 @@ describe('logged in', () => {
     let session: SessionOut = loggedIn
     const api = fakeApi({
       'GET /api/v1/auth/session': () => json(session),
-      'GET /api/v1/digests/today': () => json(emptyDigest),
+      'GET /api/v1/profiles/main/digests/today': () => json(emptyDigest),
       'POST /api/v1/auth/logout': () => {
         session = loggedOut
         return new Response(null, { status: 204 })
@@ -213,10 +215,10 @@ describe('logged in', () => {
     let session: SessionOut = loggedIn
     const api = fakeApi({
       'GET /api/v1/auth/session': () => json(session),
-      'GET /api/v1/digests/today': () => json(emptyDigest),
+      'GET /api/v1/profiles/main/digests/today': () => json(emptyDigest),
       'GET /api/v1/changes': () =>
         session.authenticated ? json([]) : problem(401, 'Unauthorized', 'Log in first.'),
-      'GET /api/v1/deep-dives': () =>
+      'GET /api/v1/profiles/main/deep-dives': () =>
         session.authenticated
           ? json({ items: [], next_cursor: null, unread: 0, active: 0 })
           : problem(401, 'Unauthorized', 'Log in first.'),
@@ -230,7 +232,7 @@ describe('logged in', () => {
     await screen.findByRole('heading', { name: 'Today' })
     await waitFor(() => {
       expect(api.sent('GET /api/v1/changes')).toHaveLength(1)
-      expect(api.sent('GET /api/v1/deep-dives')).toHaveLength(1)
+      expect(api.sent('GET /api/v1/profiles/main/deep-dives')).toHaveLength(1)
     })
 
     await user.click(screen.getByRole('button', { name: 'Log out' }))
@@ -245,7 +247,7 @@ describe('logged in', () => {
   it('speaks Polish', async () => {
     fakeApi({
       'GET /api/v1/auth/session': () => json(loggedIn),
-      'GET /api/v1/digests/today': () => json(emptyDigest),
+      'GET /api/v1/profiles/main/digests/today': () => json(emptyDigest),
     })
     initI18n('pl')
     const user = userEvent.setup()
@@ -270,7 +272,7 @@ describe('the theme', () => {
   it('starts on the system and changes from the header', async () => {
     fakeApi({
       'GET /api/v1/auth/session': () => json(loggedIn),
-      'GET /api/v1/digests/today': () => json(emptyDigest),
+      'GET /api/v1/profiles/main/digests/today': () => json(emptyDigest),
     })
     const user = userEvent.setup()
     renderApp()
@@ -288,7 +290,7 @@ describe('the theme', () => {
   it('shows a choice made elsewhere', async () => {
     fakeApi({
       'GET /api/v1/auth/session': () => json(loggedIn),
-      'GET /api/v1/digests/today': () => json(emptyDigest),
+      'GET /api/v1/profiles/main/digests/today': () => json(emptyDigest),
     })
     renderApp()
     const select = await screen.findByRole('combobox', { name: 'Theme' })
@@ -298,5 +300,51 @@ describe('the theme', () => {
     })
 
     expect(select).toHaveValue('light')
+  })
+})
+
+describe('profiles', () => {
+  const me = (role: 'admin' | 'member', slugs: string[]) => ({
+    user: 'bob',
+    role,
+    profiles: slugs.map((slug) => ({ slug, name: slug, language: null })),
+  })
+
+  it('opens today’s digest of the first profile at /', async () => {
+    const api = fakeApi({
+      'GET /api/v1/auth/session': () => json(loggedIn),
+      'GET /api/v1/me': () => json(me('admin', ['work', 'fun'])),
+      'GET /api/v1/profiles/work/digests/today': () => json(emptyDigest),
+    })
+    renderApp()
+
+    await screen.findByText('No digest yet today.')
+    expect(api.sent('GET /api/v1/profiles/work/digests/today')).toHaveLength(1)
+    expect(api.sent('GET /api/v1/profiles/fun/digests/today')).toHaveLength(0)
+  })
+
+  it('an old article link opens it in the first profile', async () => {
+    const api = fakeApi({
+      'GET /api/v1/auth/session': () => json(loggedIn),
+      'GET /api/v1/me': () => json(me('admin', ['work'])),
+    })
+    renderApp('/articles/271')
+
+    await waitFor(() => {
+      expect(api.sent('GET /api/v1/profiles/work/articles/271/brief')).toHaveLength(1)
+    })
+  })
+
+  it('members do not see the admin screens', async () => {
+    fakeApi({
+      'GET /api/v1/auth/session': () => json({ ...loggedIn, user: 'bob', role: 'member' }),
+      'GET /api/v1/me': () => json(me('member', ['main'])),
+      'GET /api/v1/profiles/main/digests/today': () => json(emptyDigest),
+    })
+    renderApp()
+
+    await screen.findByRole('link', { name: 'Archive' })
+    expect(screen.queryByRole('link', { name: 'Sources' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Status' })).toBeNull()
   })
 })

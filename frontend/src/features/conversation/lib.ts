@@ -19,6 +19,6 @@ export function latestAnswer(
 }
 
 /** Where a conversation's Markdown export is served (relative to the API's base URL). */
-export function markdownUrl(articleId: number): string {
-  return `${client.getConfig().baseUrl ?? ''}/api/v1/articles/${String(articleId)}/conversation/markdown`
+export function markdownUrl(slug: string, articleId: number): string {
+  return `${client.getConfig().baseUrl ?? ''}/api/v1/profiles/${slug}/articles/${String(articleId)}/conversation/markdown`
 }

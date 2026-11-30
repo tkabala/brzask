@@ -24,7 +24,7 @@ afterEach(() => {
 
 describe('today', () => {
   it('shows the digest as cards, in order', async () => {
-    loggedInApi({ 'GET /api/v1/digests/today': () => json(digest) })
+    loggedInApi({ 'GET /api/v1/profiles/main/digests/today': () => json(digest) })
     renderApp('/')
 
     const items = await screen.findAllByRole('listitem')
@@ -39,7 +39,7 @@ describe('today', () => {
   })
 
   it('marks an article opened as soon as it is followed', async () => {
-    loggedInApi({ 'GET /api/v1/digests/today': () => json(digest) })
+    loggedInApi({ 'GET /api/v1/profiles/main/digests/today': () => json(digest) })
     const user = userEvent.setup()
     renderApp('/')
 
@@ -55,7 +55,7 @@ describe('today', () => {
   })
 
   it('marks an article opened on a middle click, not on a right click', async () => {
-    loggedInApi({ 'GET /api/v1/digests/today': () => json(digest) })
+    loggedInApi({ 'GET /api/v1/profiles/main/digests/today': () => json(digest) })
     renderApp('/')
 
     const card = async (title: string) => {
@@ -76,17 +76,17 @@ describe('today', () => {
   })
 
   it('card title links to the brief when there is one', async () => {
-    loggedInApi({ 'GET /api/v1/digests/today': () => json(digest) })
+    loggedInApi({ 'GET /api/v1/profiles/main/digests/today': () => json(digest) })
     renderApp('/')
 
     expect(first.has_brief).toBe(true)
     const link = await screen.findByRole('link', { name: titled(first.title) })
-    expect(link).toHaveAttribute('href', `/articles/${String(first.id)}`)
+    expect(link).toHaveAttribute('href', `/p/main/articles/${String(first.id)}`)
     expect(link).not.toHaveAttribute('target')
   })
 
   it('card title links to the original when there is no brief', async () => {
-    loggedInApi({ 'GET /api/v1/digests/today': () => json(digest) })
+    loggedInApi({ 'GET /api/v1/profiles/main/digests/today': () => json(digest) })
     renderApp('/')
 
     expect(second.has_brief).toBe(false)
@@ -98,7 +98,7 @@ describe('today', () => {
   it('card shows opened for a brief view', async () => {
     const read = { ...first, opened_at: null, brief_opened_at: '2026-10-21T07:00:00Z' }
     loggedInApi({
-      'GET /api/v1/digests/today': () =>
+      'GET /api/v1/profiles/main/digests/today': () =>
         json({ ...digest, articles: [read, ...digest.articles.slice(1)] }),
     })
     renderApp('/')
@@ -109,8 +109,8 @@ describe('today', () => {
 
   it('explains why an article is where it is', async () => {
     const api = loggedInApi({
-      'GET /api/v1/digests/today': () => json(digest),
-      'GET /api/v1/articles/:id/ranking': () => json(ranking),
+      'GET /api/v1/profiles/main/digests/today': () => json(digest),
+      'GET /api/v1/profiles/main/articles/:id/ranking': () => json(ranking),
     })
     const user = userEvent.setup()
     renderApp('/')
@@ -125,7 +125,7 @@ describe('today', () => {
     ).toBeInTheDocument()
     expect(within(breakdown).getByText('Ranked 3 of 40 candidates')).toBeInTheDocument()
     expect(within(breakdown).getByText('Ranking: llm; duplicates: judge')).toBeInTheDocument()
-    expect(api.sent('GET /api/v1/articles/:id/ranking')[0]?.url).toContain(
+    expect(api.sent('GET /api/v1/profiles/main/articles/:id/ranking')[0]?.url).toContain(
       `/articles/${String(second.id)}/`,
     )
   })

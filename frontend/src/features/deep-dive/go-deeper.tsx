@@ -13,13 +13,16 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
 import { ACTIVE_REFETCH_MS, isActive } from './lib'
+import { useProfile, useSlug } from '@/lib/profile'
 
 /** Under a brief: ask for a deep dive (with an optional focus) and see this article's. */
 export function GoDeeper({ articleId }: { articleId: number }) {
+  const profile = useProfile()
+  const slug = useSlug()
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [focus, setFocus] = useState('')
-  const path = { path: { article_id: articleId } }
+  const path = { path: { ...slug, article_id: articleId } }
   const dives = useQuery({
     ...listArticleDivesOptions(path),
     refetchInterval: (query) =>
@@ -76,8 +79,8 @@ export function GoDeeper({ articleId }: { articleId: number }) {
           {dives.data.items.map((dive) => (
             <li key={dive.id}>
               <Link
-                to="/deep-dives/$id"
-                params={{ id: String(dive.id) }}
+                to="/p/$profile/deep-dives/$id"
+                params={{ profile, id: String(dive.id) }}
                 className="inline-flex gap-2 py-1 hover:underline"
               >
                 <span>{dive.focus || t('deepDive.noFocus')}</span>

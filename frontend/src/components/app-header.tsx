@@ -15,31 +15,39 @@ import { setCsrfToken } from '@/lib/api'
 import { forgetSaved } from '@/lib/offline-cache'
 import { ACTIVE_REFETCH_MS } from '@/features/deep-dive/lib'
 import { chooseTheme, type Theme, THEMES, useTheme } from '@/lib/theme'
+import { useSlug } from '@/lib/profile'
 
-const NAV = [
-  ['/', 'today'],
-  ['/archive', 'archive'],
-  ['/search', 'search'],
+// Pages of the profile in the path.
+const PROFILE_NAV = [
+  ['/p/$profile', 'today'],
+  ['/p/$profile/archive', 'archive'],
+  ['/p/$profile/search', 'search'],
+  ['/p/$profile/interests', 'interests'],
+  ['/p/$profile/deep-dives', 'deepDives'],
+] as const
+
+// Shared by every profile; only admins change them.
+const ADMIN_NAV = [
   ['/sources', 'sources'],
-  ['/interests', 'interests'],
-  ['/deep-dives', 'deepDives'],
   ['/changes', 'changes'],
   ['/status', 'status'],
 ] as const
 
 export function AppHeader({ session }: { session: SessionOut }) {
+  const slug = useSlug()
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const theme = useTheme()
+  const admin = session.role === 'admin'
   // Only a count: when it cannot be read (offline, an error) the link shows none.
-  const changes = useQuery(listChangesOptions())
+  const changes = useQuery({ ...listChangesOptions(), enabled: admin })
   const waiting = changes.data?.length ?? 0
   // Asked after the changes count: a logout drops both, and neither is asked again.
   const dives = useQuery({
-    ...listDivesOptions(),
+    ...listDivesOptions({ path: slug }),
     // Every 5 s while one is being written.
     refetchInterval: (query) => ((query.state.data?.active ?? 0) > 0 ? ACTIVE_REFETCH_MS : false),
-    enabled: changes.isSuccess,
+    enabled: !admin || changes.isSuccess,
   }).data
   const unread = dives?.unread ?? 0
   const logout = useMutation({
@@ -68,11 +76,12 @@ export function AppHeader({ session }: { session: SessionOut }) {
       <div className="mx-auto flex max-w-2xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
         <span className="font-semibold tracking-tight">{t('app.name')}</span>
         <nav className="flex flex-wrap gap-3 text-sm">
-          {NAV.map(([to, key]) => (
+          {[...PROFILE_NAV, ...(admin ? ADMIN_NAV : [])].map(([to, key]) => (
             <Link
               key={to}
               to={to}
-              activeOptions={{ exact: to === '/' }}
+              params={{ profile: slug.slug }}
+              activeOptions={{ exact: to === '/p/$profile' }}
               className="text-muted-foreground [&.active]:text-foreground"
             >
               {t(`app.nav.${key}`)}

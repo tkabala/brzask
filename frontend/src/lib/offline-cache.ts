@@ -1,8 +1,8 @@
 /**
- * A saved copy of the session and today's digest, so the installed app shows
- * today's 7 without a connection. Nothing else is kept: other pages go stale
- * quickly, and the copy is removed on logout and whenever the server no
- * longer knows the reader.
+ * A saved copy of the session, the reader's profiles and today's digest of
+ * each profile read, so the installed app shows today's 7 without a
+ * connection. Nothing else is kept: other pages go stale quickly, and the
+ * copy is removed on logout and whenever the server no longer knows the reader.
  */
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query'
 import type {
@@ -17,7 +17,9 @@ export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 const SESSION = 'getSessionState'
 const TODAY = 'getTodayDigest'
-const SAVED = new Set([SESSION, TODAY])
+// Which profile `/` opens.
+const ME = 'getMe'
+const SAVED = new Set([SESSION, ME, TODAY])
 
 /** The generated query keys start with `{ _id: operation id, baseUrl, … }`. */
 export function operationId(key: QueryKey): unknown {

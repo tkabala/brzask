@@ -10,19 +10,19 @@ test('the app works under a sub-path', async ({ page }) => {
   })
 
   await logIn(page, './')
-  expect(new URL(page.url()).pathname).toBe(PREFIX)
+  expect(new URL(page.url()).pathname).toBe(`${PREFIX}p/main`)
   const cards = page.locator('[data-slot="card"]')
   await expect(cards).toHaveCount(7)
 
   const openUrl = await cards.first().getByRole('link').first().getAttribute('href')
-  expect(openUrl).toMatch(/^\/brzask\/open\?id=\d+&sig=/)
+  expect(openUrl).toMatch(/^\/brzask\/open\?p=\d+&id=\d+&sig=/)
   const opened = await page.request.get(openUrl ?? '', { maxRedirects: 0 })
   expect(opened.status()).toBe(302)
 
   await page.getByRole('link', { name: 'Archive' }).click()
   await page.getByRole('main').getByRole('link').nth(1).click()
   await expect(page.getByRole('heading', { name: /^Digest of / })).toBeVisible()
-  expect(new URL(page.url()).pathname).toMatch(/^\/brzask\/archive\/\d{4}-\d{2}-\d{2}$/)
+  expect(new URL(page.url()).pathname).toMatch(/^\/brzask\/p\/main\/archive\/\d{4}-\d{2}-\d{2}$/)
   // A deep link loaded afresh: its bundles resolve against the <base> element.
   await page.reload()
   await expect(page.getByRole('heading', { name: /^Digest of / })).toBeVisible()

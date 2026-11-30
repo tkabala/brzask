@@ -23,6 +23,8 @@ export async function logIn(page: Page, start = '/'): Promise<void> {
   await page.getByLabel('Password').fill(E2E_PASSWORD)
   await page.getByRole('button', { name: 'Log in' }).click()
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
+  // `/` opens the reader's first profile.
+  await expect(page).toHaveURL(/\/p\/main\/?$/)
 }
 
 /** Every test fails when the browser refuses something under the Content

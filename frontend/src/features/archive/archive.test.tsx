@@ -13,14 +13,14 @@ afterEach(() => {
 describe('archive', () => {
   it('pages through days and opens one', async () => {
     const api = loggedInApi({
-      'GET /api/v1/digests': (request) =>
+      'GET /api/v1/profiles/main/digests': (request) =>
         new URL(request.url).searchParams.get('cursor') === 'page2'
           ? json({ items: days.slice(2), next_cursor: null })
           : json({ items: days.slice(0, 2), next_cursor: 'page2' }),
-      'GET /api/v1/digests/:day': () => json({ ...digest, date: '2026-10-19' }),
+      'GET /api/v1/profiles/main/digests/:day': () => json({ ...digest, date: '2026-10-19' }),
     })
     const user = userEvent.setup()
-    renderApp('/archive')
+    renderApp('/p/main/archive')
 
     expect(await screen.findByRole('link', { name: 'Wednesday, October 21, 2026' })).toBeVisible()
     expect(screen.getByText('7 articles · 1 opened')).toBeInTheDocument()
@@ -33,12 +33,16 @@ describe('archive', () => {
     expect(
       await screen.findByRole('heading', { name: 'Digest of Monday, October 19, 2026' }),
     ).toBeInTheDocument()
-    expect(api.sent('GET /api/v1/digests/:day')[0]?.url).toMatch(/\/digests\/2026-10-19$/)
+    expect(api.sent('GET /api/v1/profiles/main/digests/:day')[0]?.url).toMatch(
+      /\/digests\/2026-10-19$/,
+    )
   })
 
   it('says when a day had no digest', async () => {
-    loggedInApi({ 'GET /api/v1/digests/:day': () => json({ date: '2026-10-18', articles: [] }) })
-    renderApp('/archive/2026-10-18')
+    loggedInApi({
+      'GET /api/v1/profiles/main/digests/:day': () => json({ date: '2026-10-18', articles: [] }),
+    })
+    renderApp('/p/main/archive/2026-10-18')
 
     expect(await screen.findByText('No digest that day.')).toBeInTheDocument()
   })

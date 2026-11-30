@@ -22,6 +22,7 @@ import { AskField } from './ask-field'
 import { BUSY_REFETCH_MS, isBusy, latestAnswer, markdownUrl } from './lib'
 import { MessageList } from './message-list'
 import { STARTERS } from './starters'
+import { useProfile, useSlug } from '@/lib/profile'
 
 /** Rows shown while the question is on its way; the server's rows replace them. */
 function pendingRows(text: string): ConversationMessageOut[] {
@@ -53,11 +54,13 @@ const exportVersion = (messages: readonly ConversationMessageOut[]) =>
 /** The conversation about an article: questions answered from its stored
  * material, a search round on request, and the Markdown export. */
 export function ConversationPage({ articleId }: { articleId: number }) {
+  const profile = useProfile()
+  const slug = useSlug()
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [text, setText] = useState('')
   const [problem, setProblem] = useState<unknown>(null)
-  const path = { path: { article_id: articleId } }
+  const path = { path: { ...slug, article_id: articleId } }
   const key = getConversationQueryKey(path)
 
   const refresh = () =>
@@ -182,8 +185,8 @@ export function ConversationPage({ articleId }: { articleId: number }) {
   return (
     <article className="mx-auto max-w-prose">
       <Link
-        to="/articles/$id"
-        params={{ id: String(articleId) }}
+        to="/p/$profile/articles/$id"
+        params={{ profile, id: String(articleId) }}
         className="text-sm text-muted-foreground hover:underline"
       >
         ← {t('conversation.back')}
@@ -214,10 +217,10 @@ export function ConversationPage({ articleId }: { articleId: number }) {
           webSearch={data.web_search}
           onAsk={send}
           onRetry={(id) => {
-            retry.mutate({ path: { message_id: id } })
+            retry.mutate({ path: { ...slug, message_id: id } })
           }}
           onSearch={(id) => {
-            search.mutate({ path: { message_id: id } })
+            search.mutate({ path: { ...slug, message_id: id } })
           }}
         />
       )}
@@ -233,7 +236,10 @@ export function ConversationPage({ articleId }: { articleId: number }) {
         </div>
       ) : null}
       {exportVersion(data.messages) ? (
-        <ExportButtons url={markdownUrl(articleId)} version={exportVersion(data.messages)} />
+        <ExportButtons
+          url={markdownUrl(slug.slug, articleId)}
+          version={exportVersion(data.messages)}
+        />
       ) : null}
       <AskField
         text={text}
