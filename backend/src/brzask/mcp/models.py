@@ -15,11 +15,11 @@ from pydantic import BaseModel, Field
 
 from brzask.api.sources import SourceActivity, SourceHealth
 from brzask.db.models import (
-    Article,
     ArticleState,
     Change,
     ChangeStatus,
     Interest,
+    ProfileArticle,
     Run,
     RunKind,
     RunStatus,
@@ -55,24 +55,26 @@ class ArticleItem(BaseModel):
     external: ArticleExternal
 
     @classmethod
-    def of(cls, article: Article) -> "ArticleItem":
+    def of(cls, reader: ProfileArticle) -> "ArticleItem":
+        """`reader`: the article as the token's profile sees it."""
+        article = reader.article
         source = article.source
         return cls(
             id=article.id,
             link=article.link,
             source_id=source.id if source else None,
-            topic=article.topic,
-            state=article.state,
+            topic=reader.topic,
+            state=reader.state,
             published_at=article.published_at,
-            digest_date=article.digest_date,
-            position=article.digest_position,
-            shown_at=article.shown_at,
-            opened_at=article.opened_at,
+            digest_date=reader.digest_date,
+            position=reader.digest_position,
+            shown_at=reader.shown_at,
+            opened_at=reader.opened_at,
             external=ArticleExternal(
-                title=article.digest_title or article.title,
+                title=reader.digest_title or article.title,
                 original_title=article.title,
-                summary=article.summary,
-                why_it_matters=article.why_it_matters,
+                summary=reader.summary,
+                why_it_matters=reader.why_it_matters,
                 source_name=source.name if source else None,
             ),
         )
@@ -88,8 +90,9 @@ class ArticleDetail(ArticleItem):
     external: ArticleTextExternal
 
     @classmethod
-    def of(cls, article: Article) -> "ArticleDetail":
-        item = ArticleItem.of(article)
+    def of(cls, reader: ProfileArticle) -> "ArticleDetail":
+        item = ArticleItem.of(reader)
+        article = reader.article
         text, truncated = cap(article.extracted_text or article.snippet)
         return cls(
             **item.model_dump(exclude={"external"}),

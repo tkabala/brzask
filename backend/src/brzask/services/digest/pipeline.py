@@ -17,7 +17,7 @@ from brzask.config import get_settings
 from brzask.config.settings import BudgetSettings
 from brzask.log import get_logger
 from brzask.prompts import Language
-from brzask.repositories import ArticleRepository, ContentRepository
+from brzask.repositories import ContentRepository, ProfileArticleRepository
 from brzask.repositories.articles import DigestEntry
 from brzask.services import briefs
 from brzask.services.budget import check_budget
@@ -68,7 +68,7 @@ def build_digest(context: RunContext, clients: DigestClients) -> None:
     context.stats["date"] = day.isoformat()
     with context.sessions.begin() as session:
         pause = paused_until(session, now)
-        existing = ArticleRepository(session).last_digest_position(day)
+        existing = ProfileArticleRepository(session, context.profile_id).last_digest_position(day)
         budget = (
             check_budget(session, now, clients.budget, clients.timezone)
             if clients.budget is not None
@@ -103,7 +103,7 @@ def build_digest(context: RunContext, clients: DigestClients) -> None:
 
     if not context.dry_run:
         with context.sessions.begin() as session:
-            articles = ArticleRepository(session)
+            articles = ProfileArticleRepository(session, context.profile_id)
             # Read again inside the writing transaction: a forced run appends.
             offset = articles.last_digest_position(day) or 0
             articles.mark_shown(day, [_entry(pick, offset) for pick in picks], shown_at=now)

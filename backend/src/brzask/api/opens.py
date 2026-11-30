@@ -18,6 +18,7 @@ from brzask.api.problems import ProblemError
 from brzask.db.models import UserRole
 from brzask.services import auth
 from brzask.services.opens import article_link, open_article
+from brzask.services.profiles import default_profile
 from brzask.urls import at_second
 
 router = APIRouter(tags=["articles"])
@@ -73,7 +74,7 @@ def open_link(
     With `t`, a video opens at that second; the signature covers it.
     """
     _check_access(request, session, config, token, article_id, t, sig)
-    link = open_article(session, article_id, datetime.now(UTC))
+    link = open_article(session, default_profile(session).id, article_id, datetime.now(UTC))
     return _redirect(link, t)
 
 

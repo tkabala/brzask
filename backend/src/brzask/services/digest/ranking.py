@@ -20,7 +20,7 @@ from brzask.clients.judge import Judge, JudgeError
 from brzask.clients.llm import Completion, InvalidJSONError
 from brzask.clients.usage import UsageMeter
 from brzask.log import get_logger
-from brzask.repositories import ArticleRepository, InterestRepository
+from brzask.repositories import InterestRepository, ProfileArticleRepository
 from brzask.repositories.articles import OpenedArticle
 from brzask.services.digest import scoring
 from brzask.services.digest.pool import Candidate
@@ -184,8 +184,8 @@ def rank_candidates(
         return []
     since = context.started_at - OPENS_WINDOW
     with context.sessions.begin() as session:
-        interests = interest_context(session)
-        opens = ArticleRepository(session).recent_opens(
+        interests = interest_context(session, context.profile_id)
+        opens = ProfileArticleRepository(session, context.profile_id).recent_opens(
             since, OPENS_LIMIT, before=context.started_at
         )
 
@@ -229,7 +229,7 @@ def rank_candidates(
             c.article_id: c.rank for c in top if c.article_id is not None and c.rank is not None
         }
         with context.sessions.begin() as session:
-            ArticleRepository(session).set_ranks(ranks)
+            ProfileArticleRepository(session, context.profile_id).set_ranks(ranks)
 
     context.stats["ranking"] = {
         **stats,
@@ -242,11 +242,11 @@ def rank_candidates(
     return top
 
 
-def interest_context(session: Session) -> list[dict[str, Any]]:
-    """Active interests as prompts take them."""
+def interest_context(session: Session, profile_id: int) -> list[dict[str, Any]]:
+    """The profile's active interests as prompts take them."""
     return [
         {"topic": interest.topic, "keywords": interest.keywords, "notes": interest.notes}
-        for interest in InterestRepository(session).find(active_only=True)
+        for interest in InterestRepository(session, profile_id).find(active_only=True)
     ]
 
 

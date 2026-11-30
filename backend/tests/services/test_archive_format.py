@@ -47,11 +47,16 @@ def test_article_values_round_trip() -> None:
         "id": 7,
         "link": "https://news.example/a",
         "first_seen_at": datetime(2026, 11, 6, 5, 0, tzinfo=UTC),
+    }
+    assert through_json(table("articles"), row) == row
+    reader = {
+        "profile_id": 1,
+        "article_id": 7,
         "digest_date": date(2026, 11, 6),
         "state": ArticleState.SHOWN,
         "opened_at": None,
     }
-    assert through_json(table("articles"), row) == row
+    assert through_json(table("profile_articles"), reader) == reader
 
 
 def test_a_uuid_that_is_no_text_is_an_archive_error() -> None:

@@ -23,6 +23,7 @@ from brzask.repositories import DeepDiveRepository, RunRepository
 from brzask.services.deep_dive.pipeline import DeepDiveClients, build_deep_dive
 from brzask.services.deep_dive.runner import DeepDiveRunner
 from brzask.services.notify import deep_dive_ready_message, message_after_run
+from brzask.services.profiles import default_profile
 from brzask.services.runs import RunContext, run_pipeline
 from tests.factories import Factories
 from tests.services.deep_dive_fakes import FakeSearch
@@ -62,7 +63,7 @@ def clients(**fields: Any) -> DeepDiveClients:
 def queued(session: Session, make: Factories, focus: str = "") -> int:
     article = make.article(title="Proxmox 9", digest_date=date(2026, 11, 22))
     session.add(ArticleContent(article_id=article.id, text="Text.", kind=ContentKind.PAGE))
-    dive = DeepDiveRepository(session).create(article.id, focus)
+    dive = DeepDiveRepository(session, default_profile(session).id).create(article.id, focus)
     session.commit()
     return dive.id
 
@@ -83,7 +84,7 @@ def test_a_dive_is_written(
 
     finished = run(sessions, dive_id, clients())
 
-    dive = DeepDiveRepository(session).get(dive_id)
+    dive = DeepDiveRepository(session, default_profile(session).id).get(dive_id)
     session.refresh(dive)
     assert dive is not None
     assert (dive.status, dive.run_id, dive.model) == (
@@ -111,7 +112,7 @@ def test_no_web_search_configured(
 ) -> None:
     dive_id = queued(session, make)
     run(sessions, dive_id, clients(search=None))
-    dive = DeepDiveRepository(session).get(dive_id)
+    dive = DeepDiveRepository(session, default_profile(session).id).get(dive_id)
     session.refresh(dive)
     assert dive is not None
     assert (dive.status, dive.searched_web, dive.thin) == (DeepDiveStatus.DONE, False, True)
@@ -123,7 +124,7 @@ def test_every_search_failing_still_writes(
     dive_id = queued(session, make)
     failing = FakeSearch({"proxmox 9": WebSearchError("down"), "pve8to9": WebSearchError("down")})
     run(sessions, dive_id, clients(search=failing))
-    dive = DeepDiveRepository(session).get(dive_id)
+    dive = DeepDiveRepository(session, default_profile(session).id).get(dive_id)
     session.refresh(dive)
     assert dive is not None
     assert (dive.status, dive.searched_web, dive.thin) == (DeepDiveStatus.DONE, False, True)
@@ -138,7 +139,7 @@ def test_write_failure_fails_the_dive(
     with pytest.raises(LLMError):
         run(sessions, dive_id, clients(llm=llm))
 
-    dive = DeepDiveRepository(session).get(dive_id)
+    dive = DeepDiveRepository(session, default_profile(session).id).get(dive_id)
     session.refresh(dive)
     assert dive is not None
     assert dive.status is DeepDiveStatus.FAILED
@@ -155,7 +156,7 @@ def test_budget_reached_fails_with_the_reason(
 
     finished = run(sessions, dive_id, clients(budget=BudgetSettings(daily_usd=Decimal("0.1"))))
 
-    dive = DeepDiveRepository(session).get(dive_id)
+    dive = DeepDiveRepository(session, default_profile(session).id).get(dive_id)
     session.refresh(dive)
     assert dive is not None
     assert finished.status is RunStatus.SKIPPED
@@ -236,7 +237,7 @@ def test_a_skipped_run_fails_its_queued_dive(
     assert finished.wait(10)
     runner.close(grace=10)
 
-    dive = DeepDiveRepository(session).get(dive_id)
+    dive = DeepDiveRepository(session, default_profile(session).id).get(dive_id)
     session.refresh(dive)
     assert dive is not None
     assert (dive.status, dive.error) == (

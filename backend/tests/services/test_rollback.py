@@ -10,6 +10,7 @@ from brzask.repositories import ChangeRepository, SettingRepository, SourceRepos
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 from brzask.services.interests import add_interest, edit_interest
 from brzask.services.pause import PAUSE_KEY, pause, paused_until, resume
+from brzask.services.profiles import default_profile
 from brzask.services.rollback import (
     describe_change,
     list_changes,
@@ -371,7 +372,14 @@ def test_source_created_rejected_is_refused(session: Session) -> None:
 
 
 def test_rolling_back_an_added_interest_deactivates_it(session: Session) -> None:
-    interest = add_interest(session, "Postgres", actor="user", keywords=["pg"], notes="want: x")
+    interest = add_interest(
+        session,
+        default_profile(session).id,
+        "Postgres",
+        actor="user",
+        keywords=["pg"],
+        notes="want: x",
+    )
     original = last_change(session)
 
     new = rollback_change(session, original.id, NOW, actor="user")
@@ -381,9 +389,11 @@ def test_rolling_back_an_added_interest_deactivates_it(session: Session) -> None
 
 
 def test_edited_interest_add_is_refused(session: Session) -> None:
-    interest = add_interest(session, "Postgres", actor="user")
+    interest = add_interest(session, default_profile(session).id, "Postgres", actor="user")
     original = last_change(session)
-    edit_interest(session, str(interest.id), actor="user", notes="changed")
+    edit_interest(
+        session, default_profile(session).id, str(interest.id), actor="user", notes="changed"
+    )
 
     with pytest.raises(ConflictError, match="deactivat"):
         rollback_change(session, original.id, NOW, actor="user")
@@ -392,8 +402,17 @@ def test_edited_interest_add_is_refused(session: Session) -> None:
 
 
 def test_rolling_back_an_interest_update(session: Session) -> None:
-    interest = add_interest(session, "Postgres", actor="user", keywords=["pg"], notes="old")
-    edit_interest(session, str(interest.id), actor="user", keywords=["sql"], notes="new")
+    interest = add_interest(
+        session, default_profile(session).id, "Postgres", actor="user", keywords=["pg"], notes="old"
+    )
+    edit_interest(
+        session,
+        default_profile(session).id,
+        str(interest.id),
+        actor="user",
+        keywords=["sql"],
+        notes="new",
+    )
     original = last_change(session)
 
     new = rollback_change(session, original.id, NOW, actor="user")
@@ -404,10 +423,14 @@ def test_rolling_back_an_interest_update(session: Session) -> None:
 
 
 def test_stale_interest_update_is_refused(session: Session) -> None:
-    interest = add_interest(session, "Postgres", actor="user", notes="old")
-    edit_interest(session, str(interest.id), actor="user", notes="new")
+    interest = add_interest(
+        session, default_profile(session).id, "Postgres", actor="user", notes="old"
+    )
+    edit_interest(session, default_profile(session).id, str(interest.id), actor="user", notes="new")
     original = last_change(session)
-    edit_interest(session, str(interest.id), actor="user", notes="newer")
+    edit_interest(
+        session, default_profile(session).id, str(interest.id), actor="user", notes="newer"
+    )
 
     with pytest.raises(ConflictError, match="notes"):
         rollback_change(session, original.id, NOW, actor="user")
@@ -416,10 +439,10 @@ def test_stale_interest_update_is_refused(session: Session) -> None:
 
 
 def test_topic_taken_is_refused(session: Session) -> None:
-    interest = add_interest(session, "Old", actor="user")
-    edit_interest(session, str(interest.id), actor="user", topic="New")
+    interest = add_interest(session, default_profile(session).id, "Old", actor="user")
+    edit_interest(session, default_profile(session).id, str(interest.id), actor="user", topic="New")
     original = last_change(session)
-    add_interest(session, "old", actor="user")
+    add_interest(session, default_profile(session).id, "old", actor="user")
 
     with pytest.raises(ConflictError, match="already exists"):
         rollback_change(session, original.id, NOW, actor="user")
@@ -428,8 +451,10 @@ def test_topic_taken_is_refused(session: Session) -> None:
 
 
 def test_case_only_topic_rolls_back(session: Session) -> None:
-    interest = add_interest(session, "rust", actor="user")
-    edit_interest(session, str(interest.id), actor="user", topic="Rust")
+    interest = add_interest(session, default_profile(session).id, "rust", actor="user")
+    edit_interest(
+        session, default_profile(session).id, str(interest.id), actor="user", topic="Rust"
+    )
     original = last_change(session)
 
     rollback_change(session, original.id, NOW, actor="user")
@@ -438,8 +463,8 @@ def test_case_only_topic_rolls_back(session: Session) -> None:
 
 
 def test_deleted_interest_is_refused(session: Session) -> None:
-    interest = add_interest(session, "Postgres", actor="user")
-    edit_interest(session, str(interest.id), actor="user", notes="new")
+    interest = add_interest(session, default_profile(session).id, "Postgres", actor="user")
+    edit_interest(session, default_profile(session).id, str(interest.id), actor="user", notes="new")
     original = last_change(session)
     session.delete(interest)
     session.flush()
@@ -449,8 +474,8 @@ def test_deleted_interest_is_refused(session: Session) -> None:
 
 
 def test_unknown_field_is_an_incomplete_record(session: Session) -> None:
-    interest = add_interest(session, "Postgres", actor="user")
-    edit_interest(session, str(interest.id), actor="user", notes="new")
+    interest = add_interest(session, default_profile(session).id, "Postgres", actor="user")
+    edit_interest(session, default_profile(session).id, str(interest.id), actor="user", notes="new")
     original = last_change(session)
     original.after = {"nonsense": 1}
     session.flush()
@@ -679,8 +704,8 @@ def test_source_id_beyond_bigint_is_refused(session: Session, make: Factories) -
 
 
 def test_interest_id_beyond_bigint_is_refused(session: Session) -> None:
-    interest = add_interest(session, "Postgres", actor="user")
-    edit_interest(session, str(interest.id), actor="user", notes="new")
+    interest = add_interest(session, default_profile(session).id, "Postgres", actor="user")
+    edit_interest(session, default_profile(session).id, str(interest.id), actor="user", notes="new")
     original = last_change(session)
     original.entity_id = TOO_BIG
     session.flush()
@@ -705,8 +730,8 @@ def test_interest_id_beyond_bigint_is_refused(session: Session) -> None:
 def test_interest_update_with_malformed_values_is_refused(
     session: Session, before: dict[str, Any]
 ) -> None:
-    interest = add_interest(session, "Postgres", actor="user")
-    edit_interest(session, str(interest.id), actor="user", notes="new")
+    interest = add_interest(session, default_profile(session).id, "Postgres", actor="user")
+    edit_interest(session, default_profile(session).id, str(interest.id), actor="user", notes="new")
     original = last_change(session)
     original.before = before
     session.flush()

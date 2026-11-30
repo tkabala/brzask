@@ -9,11 +9,11 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, tzinfo
 
 from brzask.db.models import (
-    Article,
     ConversationMessage,
     ConversationSource,
     MessageRole,
     MessageStatus,
+    ProfileArticle,
 )
 from brzask.prompts import Language
 from brzask.services.conversation.answer import Answer
@@ -41,7 +41,7 @@ def answered(messages: Sequence[ConversationMessage]) -> list[tuple[str, Answer,
 
 
 def render_conversation(
-    article: Article,
+    article: ProfileArticle,
     messages: Sequence[ConversationMessage],
     sources: Sequence[ConversationSource],
     language: Language,
@@ -50,11 +50,11 @@ def render_conversation(
     """The answered part of the conversation, headings in `language`, dated in `tz`."""
     words = HEADINGS.get(language.code, HEADINGS["en"])
     pairs = answered(messages)
-    lines = [f"# {escape(article.digest_title or article.title)}", ""]
+    lines = [f"# {escape(article.digest_title or article.article.title)}", ""]
     if pairs:
-        lines.append(f"{pairs[-1][2].astimezone(tz):%Y-%m-%d} · {_target(article.link)}")
+        lines.append(f"{pairs[-1][2].astimezone(tz):%Y-%m-%d} · {_target(article.article.link)}")
     else:
-        lines.append(_target(article.link))
+        lines.append(_target(article.article.link))
     lines += ["", f"## {words['conversation']}", ""]
     cited: set[int] = set()
     for question, answer, _ in pairs:
@@ -71,11 +71,13 @@ def render_conversation(
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def filename(article: Article, messages: Sequence[ConversationMessage], tz: tzinfo = UTC) -> str:
+def filename(
+    article: ProfileArticle, messages: Sequence[ConversationMessage], tz: tzinfo = UTC
+) -> str:
     """`<date of the last answer>-<ascii slug of the title>-conversation.md`."""
     pairs = answered(messages)
     at = pairs[-1][2] if pairs else datetime.now(UTC)
-    title = slug(article.digest_title or article.title, "article")
+    title = slug(article.digest_title or article.article.title, "article")
     return f"{at.astimezone(tz):%Y-%m-%d}-{title}-conversation.md"
 
 

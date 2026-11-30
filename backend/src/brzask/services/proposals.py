@@ -26,6 +26,7 @@ from brzask.services.change_records import (
     require_unchanged,
 )
 from brzask.services.errors import ConflictError, ServiceError
+from brzask.services.profiles import profile_of_change
 from brzask.services.refs import as_id
 
 # Additions have no entity until they are approved.
@@ -58,6 +59,7 @@ def propose(session: Session, write: Callable[[], object]) -> Change | None:
         before=change.before,
         after=change.after,
         reason=change.reason,
+        profile_id=change.profile_id,
     )
 
 
@@ -174,14 +176,22 @@ def _apply_interest_addition(session: Session, change: Change, _now: datetime) -
     topic, keywords, notes = after["topic"], after["keywords"], after["notes"]
     require_type(isinstance(topic, str) and isinstance(notes, str))
     require_type(isinstance(keywords, list) and all(isinstance(k, str) for k in keywords))
-    interests.add_interest(session, topic, actor=change.actor, keywords=keywords, notes=notes)
+    interests.add_interest(
+        session,
+        profile_of_change(session, change),
+        topic,
+        actor=change.actor,
+        keywords=keywords,
+        notes=notes,
+    )
 
 
 _INTEREST_FIELDS = ("topic", "keywords", "notes", "active")
 
 
 def _apply_interest_update(session: Session, change: Change, _now: datetime) -> None:
-    interest = InterestRepository(session).get_for_update(entity_id_of(change))
+    profile_id = profile_of_change(session, change)
+    interest = InterestRepository(session, profile_id).get_for_update(entity_id_of(change))
     if interest is None:
         raise ConflictError(f"the interest of change {change.id} no longer exists")
     _require_current(
@@ -195,7 +205,7 @@ def _apply_interest_update(session: Session, change: Change, _now: datetime) -> 
     )
     after = logged(change.after)
     fields = {field: after[field] for field in _INTEREST_FIELDS if field in after}
-    interests.edit_interest(session, str(interest.id), actor=change.actor, **fields)
+    interests.edit_interest(session, profile_id, str(interest.id), actor=change.actor, **fields)
 
 
 def _require_pause(session: Session, change: Change, now: datetime) -> None:

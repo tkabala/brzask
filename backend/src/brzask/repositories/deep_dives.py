@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select, tuple_, update
+from sqlalchemy import Select, func, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from brzask.db.models import Article, DeepDive, DeepDiveStatus
@@ -17,8 +17,17 @@ class DuplicateDeepDiveError(Exception):
 
 
 class DeepDiveRepository:
-    def __init__(self, session: Session) -> None:
+    """Deep dives of one profile, or of every profile when `profile_id` is None (the
+    worker writing them)."""
+
+    def __init__(self, session: Session, profile_id: int | None = None) -> None:
         self.session = session
+        self.profile_id = profile_id
+
+    def _scoped[*T](self, query: Select[*T]) -> Select[*T]:
+        if self.profile_id is None:
+            return query
+        return query.where(DeepDive.profile_id == self.profile_id)
 
     def create(self, article_id: int, focus: str) -> DeepDive:
         """A queued dive; refused while one with the same article and focus is active.
@@ -26,36 +35,50 @@ class DeepDiveRepository:
         Foci are compared trimmed and case-insensitively, so a double tap or a
         second tab asks once.
         """
+        if self.profile_id is None:
+            raise ValueError("a deep dive belongs to a profile")
         focus = focus.strip()
         # The article's row is locked so two requests at once cannot both pass the
         # check: the second waits for the first to commit, then sees its dive.
         self.session.execute(select(Article.id).where(Article.id == article_id).with_for_update())
         active = self.session.scalars(
             select(DeepDive.focus).where(
-                DeepDive.article_id == article_id, DeepDive.status.in_(ACTIVE)
+                DeepDive.profile_id == self.profile_id,
+                DeepDive.article_id == article_id,
+                DeepDive.status.in_(ACTIVE),
             )
         )
         if any(other.strip().casefold() == focus.casefold() for other in active):
             raise DuplicateDeepDiveError(focus)
-        dive = DeepDive(article_id=article_id, focus=focus, status=DeepDiveStatus.QUEUED)
+        dive = DeepDive(
+            profile_id=self.profile_id,
+            article_id=article_id,
+            focus=focus,
+            status=DeepDiveStatus.QUEUED,
+        )
         self.session.add(dive)
         self.session.flush()
         return dive
 
     def get(self, dive_id: int) -> DeepDive | None:
-        return self.session.get(DeepDive, dive_id)
+        dive = self.session.get(DeepDive, dive_id)
+        if dive is None or self.profile_id not in (None, dive.profile_id):
+            return None
+        return dive
 
     def for_article(self, article_id: int) -> Sequence[DeepDive]:
         """The article's dives, newest first."""
         return self.session.scalars(
-            select(DeepDive)
+            self._scoped(select(DeepDive))
             .where(DeepDive.article_id == article_id)
             .order_by(DeepDive.created_at.desc(), DeepDive.id.desc())
         ).all()
 
     def page(self, limit: int, before: tuple[datetime, int] | None) -> Sequence[DeepDive]:
         """Dives newest first; after the dive with `before` = (created_at, id) when given."""
-        query = select(DeepDive).order_by(DeepDive.created_at.desc(), DeepDive.id.desc())
+        query = self._scoped(select(DeepDive)).order_by(
+            DeepDive.created_at.desc(), DeepDive.id.desc()
+        )
         if before is not None:
             query = query.where(tuple_(DeepDive.created_at, DeepDive.id) < tuple_(*before))
         return self.session.scalars(query.limit(limit)).all()
@@ -63,11 +86,13 @@ class DeepDiveRepository:
     def counts(self) -> tuple[int, int]:
         """(unread, active): finished and not opened yet; queued or running."""
         unread, active = self.session.execute(
-            select(
-                func.count().filter(
-                    DeepDive.status == DeepDiveStatus.DONE, DeepDive.read_at.is_(None)
-                ),
-                func.count().filter(DeepDive.status.in_(ACTIVE)),
+            self._scoped(
+                select(
+                    func.count().filter(
+                        DeepDive.status == DeepDiveStatus.DONE, DeepDive.read_at.is_(None)
+                    ),
+                    func.count().filter(DeepDive.status.in_(ACTIVE)),
+                )
             )
         ).one()
         return unread, active

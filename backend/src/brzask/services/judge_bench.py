@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from brzask.clients.judge import Judge, JudgeError
 from brzask.clients.usage import UsageMeter
 from brzask.log import get_logger
-from brzask.repositories import ArticleRepository
+from brzask.repositories import ProfileArticleRepository
 from brzask.services.digest import scoring
 from brzask.services.digest.pool import FeedSource, carried_candidates
 from brzask.services.digest.ranking import (
@@ -31,6 +31,7 @@ from brzask.services.digest.ranking import (
     OPENS_WINDOW,
     interest_context,
 )
+from brzask.services.profiles import default_profile
 
 log = get_logger(__name__)
 
@@ -86,19 +87,21 @@ def score_shown(
     rows: list[ScoredArticle] = []
     failed = 0
     with sessions.begin() as session:
-        interests = interest_context(session)
-        runs = ArticleRepository(session).digest_runs(since)
+        profile_id = default_profile(session).id
+        interests = interest_context(session, profile_id)
+        runs = ProfileArticleRepository(session, profile_id).digest_runs(since)
     for run in runs:
         with sessions.begin() as session:
-            articles = ArticleRepository(session)
+            articles = ProfileArticleRepository(session, profile_id)
             # Only what this run showed: a forced run later that day appends.
-            shown = [a for a in articles.digest(run.day) if a.shown_at == run.started_at]
+            day_rows = [row for row in articles.digest(run.day) if row.shown_at == run.started_at]
             opens = articles.recent_opens(
                 run.started_at - OPENS_WINDOW, OPENS_LIMIT, before=run.started_at
             )
+            shown = [row.article for row in day_rows]
             sources = {a.source.id: FeedSource.of(a.source) for a in shown if a.source}
             candidates, _ = carried_candidates(shown, sources)
-            by_id = {article.id: article for article in shown}
+            by_id = {row.article_id: row for row in day_rows}
         titles = [opened.title for opened in opens[:OPENED_TITLES]]
         try:
             scored = scoring.score_candidates(

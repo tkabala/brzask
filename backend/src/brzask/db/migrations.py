@@ -73,6 +73,19 @@ def known_revisions() -> frozenset[str]:
     )
 
 
+@lru_cache
+def is_at_or_after(revision: str, target: str) -> bool:
+    """Whether `revision` is `target` or a later one."""
+    config = Config()
+    config.set_main_option("script_location", SCRIPT_LOCATION)
+    for script in ScriptDirectory.from_config(config).walk_revisions():  # newest first
+        if script.revision == revision:
+            return True
+        if script.revision == target:
+            return False
+    return False
+
+
 def migrate(url: str | None = None) -> None:
     """Upgrade the database to the latest revision. Safe to run repeatedly."""
     config = alembic_config(url)

@@ -11,9 +11,9 @@ from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 from brzask.services.refs import as_id
 
 
-def find_interest(session: Session, ref: str) -> Interest:
-    """An interest by ID or topic."""
-    interests = InterestRepository(session)
+def find_interest(session: Session, profile_id: int, ref: str) -> Interest:
+    """An interest of the profile by ID or topic."""
+    interests = InterestRepository(session, profile_id)
     interest_id = as_id(ref)
     interest = (
         interests.get(interest_id) if interest_id is not None else interests.get_by_topic(ref)
@@ -23,15 +23,23 @@ def find_interest(session: Session, ref: str) -> Interest:
     return interest
 
 
-def list_interests(session: Session, *, active_only: bool = False) -> Sequence[Interest]:
-    return InterestRepository(session).find(active_only=active_only)
+def list_interests(
+    session: Session, profile_id: int, *, active_only: bool = False
+) -> Sequence[Interest]:
+    return InterestRepository(session, profile_id).find(active_only=active_only)
 
 
 def add_interest(
-    session: Session, topic: str, *, actor: str, keywords: Sequence[str] = (), notes: str = ""
+    session: Session,
+    profile_id: int,
+    topic: str,
+    *,
+    actor: str,
+    keywords: Sequence[str] = (),
+    notes: str = "",
 ) -> Interest:
     topic = _clean_topic(topic)
-    interests = InterestRepository(session)
+    interests = InterestRepository(session, profile_id)
     if interests.get_by_topic(topic) is not None:
         raise ConflictError(f"interest {topic!r} already exists")
     interest = interests.add(topic, keywords=_clean_keywords(keywords), notes=notes.strip())
@@ -42,12 +50,14 @@ def add_interest(
         entity_id=str(interest.id),
         status=ChangeStatus.APPLIED,
         after=_snapshot(interest),
+        profile_id=profile_id,
     )
     return interest
 
 
 def edit_interest(
     session: Session,
+    profile_id: int,
     ref: str,
     *,
     actor: str,
@@ -57,11 +67,11 @@ def edit_interest(
     active: bool | None = None,
 ) -> Interest:
     """Change the given fields; the change log records only what changed."""
-    interest = find_interest(session, ref)
+    interest = find_interest(session, profile_id, ref)
     before = _snapshot(interest)
     if topic is not None:
         topic = _clean_topic(topic)
-        other = InterestRepository(session).get_by_topic(topic)
+        other = InterestRepository(session, profile_id).get_by_topic(topic)
         if other is not None and other.id != interest.id:
             raise ConflictError(f"interest {topic!r} already exists")
         interest.topic = topic
@@ -83,6 +93,7 @@ def edit_interest(
             status=ChangeStatus.APPLIED,
             before={key: before[key] for key in changed},
             after={key: after[key] for key in changed},
+            profile_id=profile_id,
         )
     return interest
 

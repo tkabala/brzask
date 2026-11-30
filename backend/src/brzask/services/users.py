@@ -16,6 +16,7 @@ from brzask.db.models import ChangeStatus, LoginSession, User, UserRole
 from brzask.repositories import ChangeRepository, UserRepository
 from brzask.services.auth import hash_password, verify_password
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
+from brzask.services.profiles import add_main
 
 # The first admin, created by the migration that added users.
 OWNER = "owner"
@@ -45,6 +46,7 @@ def create_user(
     if found.get_by_name(name) is not None:
         raise ConflictError(f"a user named {name!r} already exists")
     user = found.add(username=name, role=role, password_hash=password_hash)
+    add_main(session, user)
     _record(session, actor, "user.create", user, after={"username": name, "role": role.value})
     return user
 

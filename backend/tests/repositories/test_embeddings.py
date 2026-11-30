@@ -3,7 +3,8 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy.orm import Session
 
-from brzask.repositories import ArticleRepository, EmbeddingRepository
+from brzask.repositories import EmbeddingRepository, ProfileArticleRepository
+from brzask.services.profiles import default_profile
 from tests.factories import TEST_MODEL, Factories, unit_vector
 
 NOW = datetime(2026, 10, 18, 7, tzinfo=UTC)
@@ -45,7 +46,7 @@ def test_similarity_queries_never_mix_models(session: Session, make: Factories) 
     )
     make.embedding(shown, unit_vector(0, 1), OTHER)
     plain = make.article(title="Plain", embedding=unit_vector(1, 1))
-    articles = ArticleRepository(session)
+    articles = ProfileArticleRepository(session, default_profile(session).id)
 
     test_vectors = articles.shown_embeddings(NOW - timedelta(days=7), TEST_MODEL)
     other_vectors = articles.shown_embeddings(NOW - timedelta(days=7), OTHER)
@@ -53,6 +54,6 @@ def test_similarity_queries_never_mix_models(session: Session, make: Factories) 
 
     assert test_vectors == [pytest.approx(unit_vector(1))]
     assert other_vectors == [pytest.approx(unit_vector(0, 1))]
-    assert [(s.article.title, round(s.similarity, 3)) for s in similar] == [("Shown", 1.0)]
+    assert [(s.article.article.title, round(s.similarity, 3)) for s in similar] == [("Shown", 1.0)]
     nearest = articles.search_similar(unit_vector(0, 1), TEST_MODEL, limit=10)
-    assert [s.article.id for s in nearest] == [plain.id, shown.id]
+    assert [s.article.article_id for s in nearest] == [plain.id, shown.id]

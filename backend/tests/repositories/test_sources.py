@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from brzask.db.models import ArticleState, SourceKind, SourceOrigin, SourceStatus
 from brzask.repositories import SourceRepository
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 
 NOW = datetime(2026, 10, 18, 7, tzinfo=UTC)
@@ -199,7 +200,9 @@ def test_stats_count_by_source_id_within_the_window(session: Session, make: Fact
     renamed.name = "New name"
     session.flush()
 
-    stats = SourceRepository(session).stats(since=NOW - timedelta(days=30))
+    stats = SourceRepository(session).stats(
+        since=NOW - timedelta(days=30), profile_id=default_profile(session).id
+    )
 
     assert stats[busy.id].articles == 3
     assert stats[busy.id].ranked == 2
@@ -221,8 +224,10 @@ def test_source_stats_count_a_brief_view_as_opened(session: Session, make: Facto
     make.article(source, first_seen_at=recent, digest_date=recent.date())
     repository = SourceRepository(session)
 
-    stats = repository.stats(since=NOW - timedelta(days=30))
-    [record] = [r for r in repository.records() if r.source_id == source.id]
+    stats = repository.stats(since=NOW - timedelta(days=30), profile_id=default_profile(session).id)
+    [record] = [
+        r for r in repository.records(default_profile(session).id) if r.source_id == source.id
+    ]
 
     assert (stats[source.id].shown, stats[source.id].opened) == (4, 3)
     assert record.opened == 3
@@ -235,7 +240,9 @@ def test_stats_of_some_sources_only(session: Session, make: Factories) -> None:
     make.article(wanted, first_seen_at=NOW)
     make.article(other, first_seen_at=NOW)
 
-    stats = SourceRepository(session).stats(NOW - timedelta(days=1), [wanted.id, quiet.id])
+    stats = SourceRepository(session).stats(
+        NOW - timedelta(days=1), [wanted.id, quiet.id], profile_id=default_profile(session).id
+    )
 
     assert set(stats) == {wanted.id, quiet.id}
     assert stats[wanted.id].articles == 1
@@ -245,4 +252,9 @@ def test_stats_of_some_sources_only(session: Session, make: Factories) -> None:
 def test_stats_ignore_articles_without_a_source(session: Session, make: Factories) -> None:
     make.article(None, first_seen_at=NOW, state=ArticleState.SEEN)
 
-    assert SourceRepository(session).stats(since=NOW - timedelta(days=1)) == {}
+    assert (
+        SourceRepository(session).stats(
+            since=NOW - timedelta(days=1), profile_id=default_profile(session).id
+        )
+        == {}
+    )

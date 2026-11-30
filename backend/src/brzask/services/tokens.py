@@ -12,10 +12,11 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from brzask.db.models import ApiToken, ChangeStatus, TokenScope, User
+from brzask.db.models import ApiToken, ChangeStatus, Profile, TokenScope, User
 from brzask.repositories import ApiTokenRepository, ChangeRepository
 from brzask.services.auth import TOUCH_INTERVAL, token_hash
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
+from brzask.services.profiles import first_profile
 
 # Marks brzask tokens, so secret scanners and people recognise them.
 TOKEN_PREFIX = "brz_"  # noqa: S105 (a marker, not a secret)
@@ -25,18 +26,32 @@ MAX_NAME = 100
 
 
 def create_token(
-    session: Session, name: str, scope: TokenScope, *, user: User, actor: str
+    session: Session,
+    name: str,
+    scope: TokenScope,
+    *,
+    user: User,
+    actor: str,
+    profile: Profile | None = None,
 ) -> tuple[ApiToken, str]:
-    """A new token and its value, which is not stored and cannot be shown again."""
+    """A new token and its value, which is not stored and cannot be shown again.
+
+    The token reads and changes `profile`, one of `user`'s (default: their first).
+    """
     name = name.strip()
     if not name or len(name) > MAX_NAME:
         raise ServiceError(f"a token name needs 1 to {MAX_NAME} characters")
+    if profile is None:
+        profile = first_profile(session, user)
+    elif profile.user_id != user.id:
+        raise ServiceError(f"profile {profile.slug!r} is not one of {user.username}'s")
     tokens = ApiTokenRepository(session)
     if tokens.get_by_name(user.id, name) is not None:
         raise ConflictError(f"{user.username} already has a token named {name!r}")
     value = TOKEN_PREFIX + secrets.token_urlsafe(32)
     token = tokens.add(
         user_id=user.id,
+        profile_id=profile.id,
         name=name,
         prefix=value[:SHOWN_CHARS],
         token_hash=token_hash(value),
@@ -48,7 +63,12 @@ def create_token(
         entity_type="api_token",
         entity_id=str(token.id),
         status=ChangeStatus.APPLIED,
-        after={"name": name, "scope": scope.value, "user": user.username},
+        after={
+            "name": name,
+            "scope": scope.value,
+            "user": user.username,
+            "profile": profile.slug,
+        },
     )
     return token, value
 

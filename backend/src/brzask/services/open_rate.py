@@ -16,7 +16,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from brzask.log import get_logger
-from brzask.repositories import ArticleRepository
+from brzask.repositories import ProfileArticleRepository
+from brzask.services.profiles import default_profile
 
 log = get_logger(__name__)
 
@@ -29,7 +30,7 @@ OPENED = "brzask.digest.opened"
 
 def recent_opens(session: Session, days: int = OPEN_RATE_DAYS) -> tuple[int, int]:
     """(shown, opened) articles of the last `days` digest days."""
-    recent = ArticleRepository(session).digest_days(days)
+    recent = ProfileArticleRepository(session, default_profile(session).id).digest_days(days)
     return sum(day.articles for day in recent), sum(day.opened for day in recent)
 
 

@@ -29,16 +29,23 @@ def start_reason(
 
 
 def article_dives(
-    session: Session, article_id: int, now: datetime, budget: BudgetSettings, tz: tzinfo
+    session: Session,
+    profile_id: int,
+    article_id: int,
+    now: datetime,
+    budget: BudgetSettings,
+    tz: tzinfo,
 ) -> tuple[Sequence[DeepDive], str | None]:
-    """The article's dives, newest first, and why a new one cannot start (None: it can)."""
-    get_article(session, article_id)
+    """The article's dives in the profile, newest first, and why a new one cannot start
+    (None: it can)."""
+    get_article(session, profile_id, article_id)
     reason = start_reason(session, article_id, now, budget, tz)
-    return DeepDiveRepository(session).for_article(article_id), reason
+    return DeepDiveRepository(session, profile_id).for_article(article_id), reason
 
 
 def request_dive(
     session: Session,
+    profile_id: int,
     article_id: int,
     focus: str,
     now: datetime,
@@ -46,48 +53,54 @@ def request_dive(
     tz: tzinfo,
 ) -> DeepDive:
     """A queued dive; NotFoundError for an unknown article, ConflictError when it cannot start."""
-    get_article(session, article_id)
+    get_article(session, profile_id, article_id)
     reason = start_reason(session, article_id, now, budget, tz)
     if reason is not None:
         raise ConflictError(reason)
     try:
-        return DeepDiveRepository(session).create(article_id, focus)
+        return DeepDiveRepository(session, profile_id).create(article_id, focus)
     except DuplicateDeepDiveError:
         raise ConflictError(
             "a deep dive of this article with the same focus is already being written"
         ) from None
 
 
-def get_dive(session: Session, dive_id: int) -> DeepDive:
-    dive = DeepDiveRepository(session).get(dive_id)
+def get_dive(session: Session, profile_id: int, dive_id: int) -> DeepDive:
+    dive = DeepDiveRepository(session, profile_id).get(dive_id)
     if dive is None:
         raise NotFoundError(f"no deep dive {dive_id}")
     return dive
 
 
 def retry_dive(
-    session: Session, dive_id: int, now: datetime, budget: BudgetSettings, tz: tzinfo
+    session: Session,
+    profile_id: int,
+    dive_id: int,
+    now: datetime,
+    budget: BudgetSettings,
+    tz: tzinfo,
 ) -> DeepDive:
     """A new queued dive with the failed one's article and focus."""
-    dive = get_dive(session, dive_id)
+    dive = get_dive(session, profile_id, dive_id)
     if dive.status is not DeepDiveStatus.FAILED:
         raise ConflictError("only a failed deep dive can be tried again")
-    return request_dive(session, dive.article_id, dive.focus, now, budget, tz)
+    return request_dive(session, profile_id, dive.article_id, dive.focus, now, budget, tz)
 
 
-def mark_read(session: Session, dive_id: int, now: datetime) -> None:
-    if not DeepDiveRepository(session).mark_read(dive_id, now):
+def mark_read(session: Session, profile_id: int, dive_id: int, now: datetime) -> None:
+    if not DeepDiveRepository(session, profile_id).mark_read(dive_id, now):
         raise NotFoundError(f"no deep dive {dive_id}")
 
 
 def export_markdown(
-    session: Session, dive_id: int, language: Language, tz: tzinfo
+    session: Session, profile_id: int, dive_id: int, language: Language, tz: tzinfo
 ) -> tuple[str, str]:
     """The finished dive as Markdown, and its file name; dated in `tz`."""
-    dive = get_dive(session, dive_id)
+    dive = get_dive(session, profile_id, dive_id)
     if dive.status is not DeepDiveStatus.DONE:
         raise ConflictError("the deep dive is not finished")
+    article = get_article(session, profile_id, dive.article_id)
     return (
-        markdown.render(dive, dive.article, language, tz),
-        markdown.filename(dive, dive.article, tz),
+        markdown.render(dive, article, language, tz),
+        markdown.filename(dive, article, tz),
     )

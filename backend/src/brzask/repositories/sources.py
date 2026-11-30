@@ -8,7 +8,15 @@ from sqlalchemy import ColumnElement, Subquery, func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Article, ArticleState, Source, SourceKind, SourceOrigin, SourceStatus
+from brzask.db.models import (
+    Article,
+    ArticleState,
+    ProfileArticle,
+    Source,
+    SourceKind,
+    SourceOrigin,
+    SourceStatus,
+)
 from brzask.urls import feed_key
 
 
@@ -177,9 +185,10 @@ class SourceRepository:
         source.fetch_error = error
         self.session.flush()
 
-    def records(self) -> list[SourceRecord]:
-        """Every source with its article, shown and opened counts over all time."""
-        counts = _article_counts()
+    def records(self, profile_id: int) -> list[SourceRecord]:
+        """Every source with its article, and the profile's shown and opened counts,
+        over all time."""
+        counts = _article_counts(profile_id)
         query = (
             select(
                 Source.id,
@@ -197,9 +206,10 @@ class SourceRepository:
         return [SourceRecord(*row) for row in self.session.execute(query)]
 
     def stats(
-        self, since: datetime, source_ids: Collection[int] | None = None
+        self, since: datetime, source_ids: Collection[int] | None = None, *, profile_id: int
     ) -> dict[int, SourceStats]:
-        """Counts per source for articles first seen at or after `since`.
+        """Counts per source for articles first seen at or after `since`; ranked, shown
+        and opened as `profile_id` saw them.
 
         Grouped by `source_id`, so renaming a source keeps its history. Every
         source (or every one of `source_ids`) is present, with zeros when it
@@ -208,7 +218,7 @@ class SourceRepository:
         where = [Article.first_seen_at >= since]
         if source_ids is not None:
             where.append(Article.source_id.in_(source_ids))
-        window = _article_counts(*where)
+        window = _article_counts(profile_id, *where)
         query = select(
             Source.id,
             func.coalesce(window.c.articles, 0),
@@ -224,15 +234,20 @@ class SourceRepository:
         }
 
 
-def _article_counts(*where: ColumnElement[bool]) -> Subquery:
-    """Per source: articles, ranked, shown and engaged with, of the articles matching `where`."""
+def _article_counts(profile_id: int, *where: ColumnElement[bool]) -> Subquery:
+    """Per source: articles, and ranked, shown and engaged with in `profile_id`, of the
+    articles matching `where`."""
     return (
         select(
             Article.source_id,
             func.count().label("articles"),
-            func.count(Article.rank).label("ranked"),
-            func.count().filter(Article.state == ArticleState.SHOWN).label("shown"),
-            func.count(Article.engaged_at).label("opened"),  # the original or the brief
+            func.count(ProfileArticle.rank).label("ranked"),
+            func.count().filter(ProfileArticle.state == ArticleState.SHOWN).label("shown"),
+            func.count(ProfileArticle.engaged_at).label("opened"),  # the original or the brief
+        )
+        .outerjoin(
+            ProfileArticle,
+            (ProfileArticle.article_id == Article.id) & (ProfileArticle.profile_id == profile_id),
         )
         .where(*where)
         .group_by(Article.source_id)

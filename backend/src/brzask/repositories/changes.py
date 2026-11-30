@@ -24,6 +24,7 @@ class RecordedChange:
     before: dict[str, Any] | None
     after: dict[str, Any] | None
     reason: str | None
+    profile_id: int | None = None
 
 
 _captured: ContextVar[list[RecordedChange] | None] = ContextVar("brzask_captured", default=None)
@@ -90,11 +91,15 @@ class ChangeRepository:
         before: dict[str, Any] | None = None,
         after: dict[str, Any] | None = None,
         reason: str | None = None,
+        profile_id: int | None = None,
     ) -> Change:
+        """Log a change; `profile_id` names the profile it changed, None for shared ones."""
         captured = _captured.get()
         if captured is not None:
             captured.append(
-                RecordedChange(actor, action, entity_type, entity_id, before, after, reason)
+                RecordedChange(
+                    actor, action, entity_type, entity_id, before, after, reason, profile_id
+                )
             )
         target = _filling.get()
         if target is not None:
@@ -108,6 +113,7 @@ class ChangeRepository:
             after=after,
             reason=reason,
             status=status,
+            profile_id=profile_id,
         )
         self.session.add(change)
         self.session.flush()

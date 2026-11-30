@@ -11,6 +11,7 @@ from brzask.api.pagination import encode_cursor
 from brzask.config.settings import BudgetSettings
 from brzask.db.models import Article, ArticleContent, ContentKind, DeepDiveStatus
 from brzask.repositories import DeepDiveRepository
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 
 PROBLEM = "application/problem+json"
@@ -104,7 +105,7 @@ def test_budget_reached(
 
     assert answer.status_code == 409
     assert "0.1" in answer.json()["detail"]
-    assert DeepDiveRepository(session).for_article(article.id) == []
+    assert DeepDiveRepository(session, default_profile(session).id).for_article(article.id) == []
     assert client.get(f"/api/v1/articles/{article.id}/deep-dives").json()["can_start"] is False
 
 

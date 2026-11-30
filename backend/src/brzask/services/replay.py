@@ -53,7 +53,7 @@ from brzask.config.settings import LLMSettings
 from brzask.db.models import Article, RunKind
 from brzask.log import get_logger
 from brzask.prompts import Language
-from brzask.repositories import ArticleRepository, EmbeddingRepository, SourceRepository
+from brzask.repositories import EmbeddingRepository, ProfileArticleRepository, SourceRepository
 from brzask.repositories.articles import DigestRun
 from brzask.services.digest import pool, ranking, scoring, selection
 from brzask.services.digest.dedup import Thresholds, deduplicate_candidates
@@ -68,6 +68,7 @@ from brzask.services.digest.ranking import ChatModel, RankingLimits, rank_candid
 from brzask.services.digest.selection import SelectionError, select_digest
 from brzask.services.embeddings import active_model
 from brzask.services.errors import ServiceError
+from brzask.services.profiles import default_profile
 from brzask.services.runs import Pipeline, RunContext
 
 log = get_logger(__name__)
@@ -294,29 +295,30 @@ def replay_day(
     day, run_at = run.day, run.started_at
     since = run_at - timedelta(days=config.pool.carry_over_days)
     with sessions.begin() as session:
-        articles = ArticleRepository(session)
-        stored = articles.seen_between(since, run_at, run.finished_at)
+        profile_id = default_profile(session).id
+        articles = ProfileArticleRepository(session, profile_id)
+        rows = articles.seen_between(since, run_at, run.finished_at)
         # Only what this run showed: a forced run later that day appends
         # articles that were never in this run's pool.
-        shown = [a for a in articles.digest(day) if a.shown_at == run_at]
+        shown = [row for row in articles.digest(day) if row.shown_at == run_at]
         vectors = EmbeddingRepository(session).of_articles(
-            [article.id for article in stored], clients.embedding_model
+            [row.article_id for row in rows], clients.embedding_model
         )
+    stored = [row.article for row in rows]
+    engaged = {row.article_id for row in rows if row.engaged_at is not None}
     by_id = {article.id: article for article in stored}
     candidates = replay_pool(stored, run_at, config.pool)
     result = DayReplay(
         day=day,
         run_at=run_at,
         pool=len(candidates),
-        opened_in_pool=sum(
-            by_id[c.article_id].engaged_at is not None for c in candidates if c.article_id
-        ),
+        opened_in_pool=sum(c.article_id in engaged for c in candidates if c.article_id),
         shown=len(shown),
-        shown_opened=sum(article.engaged_at is not None for article in shown),
+        shown_opened=sum(row.engaged_at is not None for row in shown),
         lost=[
-            {"title": article.title, "source_id": article.source_id}
-            for article in shown
-            if article.engaged_at is not None and article.source_id in config.pool.exclude_sources
+            {"title": row.article.title, "source_id": row.article.source_id}
+            for row in shown
+            if row.engaged_at is not None and row.article.source_id in config.pool.exclude_sources
         ],
     )
     if not candidates:
@@ -328,6 +330,7 @@ def replay_day(
         kind=RunKind.DIGEST,
         started_at=run_at,
         sessions=sessions,
+        profile_id=profile_id,
         dry_run=True,
     )
     try:
@@ -357,7 +360,7 @@ def replay_day(
             error=f"{type(error).__name__}: {error}",
         )
 
-    shown_ids = {article.id for article in shown}
+    shown_ids = {row.article_id for row in shown}
     return replace(
         result,
         picks=[
@@ -365,7 +368,7 @@ def replay_day(
                 article_id=article_id,
                 link=pick.candidate.link,
                 title=pick.title,
-                opened=by_id[article_id].engaged_at is not None,
+                opened=article_id in engaged,
                 shown=article_id in shown_ids,
             )
             for pick in picks
@@ -395,7 +398,7 @@ def replay(
     with sessions.begin() as session:
         stored = EmbeddingRepository(session).counts_by_model()
         if runs is None:
-            runs = ArticleRepository(session).digest_runs(since)
+            runs = ProfileArticleRepository(session, default_profile(session).id).digest_runs(since)
     if stored and clients.embedding_model not in stored:
         # Deduplication would compare nothing and the replay would look valid.
         raise ServiceError(
@@ -519,7 +522,7 @@ def run_replay(
                 raise ServiceError(f"no source {source_id}")
         excluded = [{"id": i, "name": sources[i].name} for i in dict.fromkeys(exclude)]
         # Fetched once: a digest finished between the two sides adds a day.
-        runs = ArticleRepository(session).digest_runs(since)
+        runs = ProfileArticleRepository(session, context.profile_id).digest_runs(since)
     candidate = config.model_copy(
         update={"pool": config.pool.model_copy(update={"exclude_sources": tuple(exclude)})}
     )

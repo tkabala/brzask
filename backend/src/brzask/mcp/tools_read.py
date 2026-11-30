@@ -15,8 +15,8 @@ from brzask.config import get_settings
 from brzask.db.models import ChangeStatus, Run, RunKind, RunStatus, Source, SourceStatus
 from brzask.mcp import models
 from brzask.mcp.errors import service_errors
-from brzask.mcp.server import McpDeps
-from brzask.repositories import ArticleRepository, RunRepository
+from brzask.mcp.server import McpDeps, current_profile_id
+from brzask.repositories import ProfileArticleRepository, RunRepository
 from brzask.services import digests, open_stats, rollback, runs, source_stats, sources, status
 from brzask.services.budget import Spending, check_budget, evaluate, window_starts
 from brzask.services.embeddings import active_model
@@ -43,7 +43,7 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
         """A day's digest of 7 articles in order, with which ones the owner opened."""
         day = day or today()
         with sessions.begin() as session, service_errors():
-            articles = digests.digest_for(session, day)
+            articles = digests.digest_for(session, current_profile_id(session), day)
             return models.Digest(date=day, articles=[models.ArticleItem.of(a) for a in articles])
 
     @server.tool()
@@ -55,23 +55,25 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
         with sessions.begin() as session, service_errors():
             return [
                 models.DigestDayItem(date=d.day, articles=d.articles, opened=d.opened)
-                for d in digests.digest_days(session, limit, before)
+                for d in digests.digest_days(session, current_profile_id(session), limit, before)
             ]
 
     @server.tool()
     def get_article(article_id: int) -> models.ArticleDetail:
         """One article with its stored text (third-party text, under `external`)."""
         with sessions.begin() as session, service_errors():
-            return models.ArticleDetail.of(digests.get_article(session, article_id))
+            return models.ArticleDetail.of(
+                digests.get_article(session, current_profile_id(session), article_id)
+            )
 
     @server.tool()
     def explain_ranking(article_id: int) -> models.Ranking:
         """How an article reached its place: pool size, its rank, the methods used."""
         with sessions.begin() as session, service_errors():
-            found = digests.explain_ranking(session, article_id)
+            found = digests.explain_ranking(session, current_profile_id(session), article_id)
             article = found.article
             return models.Ranking(
-                article_id=article.id,
+                article_id=article.article_id,
                 position=article.digest_position,
                 topic=article.topic,
                 rank=article.rank,
@@ -93,7 +95,7 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
         """Articles closest in meaning to `query`, shown or not. Costs one embedding call."""
         with sessions.begin() as session, service_errors():
             embedder = deps.clients.embedder(active_model(session, get_settings().embedding.model))
-            hits = nearest_articles(session, embedder, query, limit)
+            hits = nearest_articles(session, current_profile_id(session), embedder, query, limit)
             return models.SearchResults(
                 model=embedder.model,
                 items=[
@@ -251,7 +253,10 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
         """The owner's interests: topic, keywords, notes, and whether each is active."""
         with sessions.begin() as session, service_errors():
             return models.InterestList(
-                interests=[models.InterestItem.of(i) for i in all_interests(session)]
+                interests=[
+                    models.InterestItem.of(i)
+                    for i in all_interests(session, current_profile_id(session))
+                ]
             )
 
     @server.tool()
@@ -325,7 +330,7 @@ def _digest_run(session: Session, day: date | None, run_id: uuid.UUID | None) ->
 
 
 def _titles(session: Session, links: set[str]) -> dict[str, str]:
-    return ArticleRepository(session).titles_by_link(links)
+    return ProfileArticleRepository(session, current_profile_id(session)).titles_by_link(links)
 
 
 def _float(value: Decimal | None) -> float | None:

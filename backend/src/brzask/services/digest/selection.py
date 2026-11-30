@@ -144,7 +144,7 @@ def select_digest(
     asks for exactly `size`.
     """
     with context.sessions.begin() as session:
-        interests = interest_context(session)
+        interests = interest_context(session, context.profile_id)
     topics = [interest["topic"] for interest in interests]
     prompt = selection_prompt(candidates, interests, language, size)
     with context.stage("selection"):

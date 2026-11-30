@@ -12,9 +12,9 @@ from brzask.clients.extractors.base import ExtractionInput
 from brzask.clients.extractors.chain import SNIPPET
 from brzask.clients.usage import UsageMeter
 from brzask.clients.web_search import SearchResult, WebSearch, WebSearchError
-from brzask.db.models import Article, ArticleContent, ArticleState
+from brzask.db.models import ArticleContent, ArticleState, ProfileArticle
 from brzask.log import get_logger
-from brzask.repositories import ArticleRepository
+from brzask.repositories import ProfileArticleRepository
 from brzask.services.briefs import BRIEF_INPUT_CHARS, clip
 from brzask.services.deep_dive.plan import Queries
 from brzask.services.digest.extraction import TextExtractor
@@ -86,9 +86,13 @@ def web_candidates(
 
 
 def archive_candidates(
-    session: Session, embedder: QueryEmbedder, queries: Sequence[str], article_id: int
-) -> list[Article]:
-    """Stored articles matching the archive queries, shown ones first.
+    session: Session,
+    profile_id: int,
+    embedder: QueryEmbedder,
+    queries: Sequence[str],
+    article_id: int,
+) -> list[ProfileArticle]:
+    """The profile's articles matching the archive queries, shown ones first.
 
     Each query is searched by meaning (articles with vectors); only a query
     that finds nothing that way is searched by text (titles and summaries):
@@ -96,23 +100,25 @@ def archive_candidates(
     slot with unrelated articles in the real checks. The article itself is
     never one.
     """
-    repository = ArticleRepository(session)
-    found: dict[int, Article] = {}
+    repository = ProfileArticleRepository(session, profile_id)
+    found: dict[int, ProfileArticle] = {}
     for query in queries:
         try:
             similar = [
                 match.article
-                for match in search_articles(session, embedder, query, ARCHIVE_SOURCES + 1)
+                for match in search_articles(
+                    session, profile_id, embedder, query, ARCHIVE_SOURCES + 1
+                )
             ]
         except EmbeddingError as error:
             log.warning("deep dive archive search failed", error=str(error))
             similar = []
-        similar = [article for article in similar if article.id != article_id]
+        similar = [article for article in similar if article.article_id != article_id]
         # One more than kept, so the article itself never leaves a slot empty.
         text = [] if similar else repository.search_text(query, ARCHIVE_SOURCES + 1)
         for article in [*similar, *text]:
-            if article.id != article_id:
-                found.setdefault(article.id, article)
+            if article.article_id != article_id:
+                found.setdefault(article.article_id, article)
     ordered = sorted(found.values(), key=lambda article: article.state is not ArticleState.SHOWN)
     return ordered[:ARCHIVE_SOURCES]
 
@@ -123,9 +129,9 @@ def clip_source(text: str, limit: int = SOURCE_CHARS) -> str:
 
 
 def read_sources(
-    article: Article,
+    article: ProfileArticle,
     content: ArticleContent,
-    archive: Sequence[Article],
+    archive: Sequence[ProfileArticle],
     contents: Mapping[int, str],
     web: Sequence[SearchResult],
     extractor: TextExtractor,
@@ -139,23 +145,23 @@ def read_sources(
     sources = [
         _source(
             1,
-            article.link,
-            article.digest_title or article.title,
+            article.article.link,
+            article.digest_title or article.article.title,
             "article",
-            article.id,
+            article.article_id,
             clip(content.text.strip(), BRIEF_INPUT_CHARS)[0],
         )
     ]
     for item in archive:
-        text = contents.get(item.id) or item.extracted_text
+        text = contents.get(item.article_id) or item.article.extracted_text
         if text and text.strip():
             sources.append(
                 _source(
                     len(sources) + 1,
-                    item.link,
-                    item.digest_title or item.title,
+                    item.article.link,
+                    item.digest_title or item.article.title,
                     "archive",
-                    item.id,
+                    item.article_id,
                     clip_source(text),
                 )
             )

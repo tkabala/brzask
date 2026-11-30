@@ -33,7 +33,12 @@ from brzask.config.settings import BudgetSettings
 from brzask.db.models import ConversationSourceOrigin, MessageRole, MessageStatus
 from brzask.log import get_logger
 from brzask.prompts import Language
-from brzask.repositories import BriefRepository, ContentRepository, ConversationRepository
+from brzask.repositories import (
+    BriefRepository,
+    ContentRepository,
+    ConversationRepository,
+    ProfileArticleRepository,
+)
 from brzask.repositories.conversations import (
     AnswerInProgressError,
     NewSource,
@@ -96,10 +101,15 @@ def parse_search_queries(value: Any, question: str) -> Queries:
 
 
 def start_search(
-    session: Session, message_id: int, budget: BudgetSettings | None, tz: tzinfo, now: datetime
+    session: Session,
+    profile_id: int,
+    message_id: int,
+    budget: BudgetSettings | None,
+    tz: tzinfo,
+    now: datetime,
 ) -> None:
     """Put the latest answer into `searching`; the worker then runs the round."""
-    repository = ConversationRepository(session)
+    repository = ConversationRepository(session, profile_id)
     message = repository.message(message_id)
     if message is None or message.role is not MessageRole.ASSISTANT:
         raise NotFoundError(f"no answer {message_id}")
@@ -146,6 +156,10 @@ def _search(
             raise NotFoundError(f"no answer {message_id}")
         conversation_id = message.conversation_id
         article = message.conversation.article
+        profile_id = message.conversation.profile_id
+        reader = ProfileArticleRepository(session, profile_id).get(article.id)
+        if reader is None:
+            raise NotFoundError("the article is no longer in the profile")
         content = ContentRepository(session).get(article.id)
         if content is None:
             raise NotFoundError("the article has no stored text")
@@ -168,13 +182,15 @@ def _search(
         else []
     )
     with sessions() as session:
-        archive = archive_candidates(session, clients.embedder, queries.archive, article.id)
+        archive = archive_candidates(
+            session, profile_id, clients.embedder, queries.archive, article.id
+        )
         contents = {
-            item.id: stored.text
+            item.article_id: stored.text
             for item in archive
-            if (stored := ContentRepository(session).get(item.id)) is not None
+            if (stored := ContentRepository(session).get(item.article_id)) is not None
         }
-    found = read_sources(article, content, archive, contents, web[:WEB_PAGES], clients.extractor)
+    found = read_sources(reader, content, archive, contents, web[:WEB_PAGES], clients.extractor)
     new = [
         NewSource(s.url, s.title, _ORIGINS[s.origin], s.article_id, s.text)
         for s in found

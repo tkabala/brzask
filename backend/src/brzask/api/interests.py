@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from brzask.api import problems
 from brzask.api.auth import Actor
-from brzask.api.deps import NO_NUL, DbSession, Id
+from brzask.api.deps import NO_NUL, CurrentProfile, DbSession, Id
 from brzask.db.models import Interest
 from brzask.services import interests
 
@@ -68,12 +68,13 @@ class InterestChange(BaseModel):
 @router.get("", summary="List interests")
 def list_interests(
     session: DbSession,
+    profile: CurrentProfile,
     active_only: Annotated[bool, Query(description="Leave out inactive interests.")] = False,
 ) -> list[InterestOut]:
     """In the order they were added, as prompts list them. Not paginated: a reader has a handful."""
     return [
         InterestOut.of(interest)
-        for interest in interests.list_interests(session, active_only=active_only)
+        for interest in interests.list_interests(session, profile.id, active_only=active_only)
     ]
 
 
@@ -82,8 +83,8 @@ def list_interests(
     summary="Get an interest",
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def get_interest(session: DbSession, interest_id: Id) -> InterestOut:
-    return InterestOut.of(interests.find_interest(session, str(interest_id)))
+def get_interest(session: DbSession, profile: CurrentProfile, interest_id: Id) -> InterestOut:
+    return InterestOut.of(interests.find_interest(session, profile.id, str(interest_id)))
 
 
 @router.post(
@@ -92,9 +93,11 @@ def get_interest(session: DbSession, interest_id: Id) -> InterestOut:
     status_code=status.HTTP_201_CREATED,
     responses=problems.responses(HTTPStatus.BAD_REQUEST, HTTPStatus.CONFLICT),
 )
-def add_interest(session: DbSession, actor: Actor, new: NewInterest) -> InterestOut:
+def add_interest(
+    session: DbSession, profile: CurrentProfile, actor: Actor, new: NewInterest
+) -> InterestOut:
     interest = interests.add_interest(
-        session, new.topic, actor=actor, keywords=new.keywords, notes=new.notes
+        session, profile.id, new.topic, actor=actor, keywords=new.keywords, notes=new.notes
     )
     return InterestOut.of(interest)
 
@@ -105,11 +108,16 @@ def add_interest(session: DbSession, actor: Actor, new: NewInterest) -> Interest
     responses=problems.responses(HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
 def change_interest(
-    session: DbSession, actor: Actor, interest_id: Id, change: InterestChange
+    session: DbSession,
+    profile: CurrentProfile,
+    actor: Actor,
+    interest_id: Id,
+    change: InterestChange,
 ) -> InterestOut:
     """Interests are not deleted; an inactive one keeps its history."""
     interest = interests.edit_interest(
         session,
+        profile.id,
         str(interest_id),
         actor=actor,
         topic=change.topic,

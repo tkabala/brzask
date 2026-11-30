@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Article, BriefBasis
+from brzask.db.models import Article, BriefBasis, ProfileArticle
 from brzask.repositories import BriefRepository
 from brzask.repositories.briefs import Brief, Chapter
 from brzask.services.auth import link_signature
@@ -31,7 +31,9 @@ def with_brief(
 
 def brief_opened_at(session: Session, article: Article) -> object:
     session.expire_all()
-    return session.scalar(select(Article.brief_opened_at).where(Article.id == article.id))
+    return session.scalar(
+        select(ProfileArticle.brief_opened_at).where(ProfileArticle.article_id == article.id)
+    )
 
 
 def test_digest_articles_say_whether_they_have_a_brief(

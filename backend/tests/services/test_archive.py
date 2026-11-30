@@ -25,6 +25,8 @@ from brzask.db.models import (
     Interest,
     LoginSession,
     MessageRole,
+    Profile,
+    ProfileArticle,
     RunKind,
     Setting,
     Source,
@@ -112,6 +114,7 @@ def fill_every_table(session: Session, make: Factories) -> None:
             ),
             ApiToken(
                 user_id=reader.id,
+                profile_id=make.profile(reader, "fun").id,
                 name="reader",
                 prefix="brz_abcd",
                 token_hash="0" * 64,
@@ -172,11 +175,12 @@ def test_rows_are_ordered_by_primary_key(session: Session, make: Factories) -> N
 
 def test_rows_hold_every_column_as_plain_json(session: Session, make: Factories) -> None:
     fill_every_table(session, make)
-    run_id = session.scalars(select(TABLES[6].c.id)).one()
+    by_name = {t.name: t for t in TABLES}
+    run_id = session.scalars(select(by_name["runs"].c.id)).one()
 
     rows = {line["table"]: line["row"] for line in export_lines(session) if "table" in line}
 
-    assert set(rows["sources"]) == set(TABLES[0].columns.keys())
+    assert set(rows["sources"]) == set(by_name["sources"].columns.keys())
     assert uuid.UUID(rows["runs"]["id"]) == run_id
     assert rows["interests"]["keywords"] == ["llm", "agents"]
     assert datetime.fromisoformat(rows["articles"]["first_seen_at"]) == NOW
@@ -255,7 +259,8 @@ def test_new_rows_get_ids_after_the_restored_ones(
 ) -> None:
     make.source(name="Template")
     lines = [json.loads(line) for line in gzip.decompress(archive_of(session)).splitlines()]
-    header_line, source_line, *_ = lines
+    header_line = lines[0]
+    source_line = next(line for line in lines if line.get("table") == "sources")
     rows = [
         {
             "table": "sources",
@@ -392,7 +397,9 @@ def test_an_older_archive_without_a_column_gets_its_default(
         if line.get("table") == "sources":
             del line["row"]["kind"]
             del line["row"]["fetch_failures"]
-    lines[2]["row"].pop("note")  # rows of one table need not share their columns
+    next(line for line in lines if line.get("table") == "sources")["row"].pop(
+        "note"
+    )  # rows of one table need not share their columns
     clear(session)
 
     import_archive(sessions, io.BytesIO(lines_to_archive(lines)))
@@ -406,7 +413,7 @@ def test_an_older_archive_without_a_column_gets_its_default(
     [
         ("first_seen_at", "yesterday"),
         ("first_seen_at", 17),
-        ("state", "forgotten"),
+        ("source_id", "abc"),
         ("id", "abc"),
     ],
 )
@@ -468,7 +475,7 @@ def test_an_archive_without_users_gives_its_tokens_to_the_first_admin(
     session: Session, sessions: sessionmaker[Session], make: Factories
 ) -> None:
     fill_every_table(session, make)
-    lines = [json.loads(line) for line in gzip.decompress(archive_of(session)).splitlines()]
+    lines = as_stage_1(export_lines(session))
     lines = [line for line in lines if line.get("table") != "users"]
     for line in lines:
         if line.get("table") == "api_tokens":
@@ -481,6 +488,7 @@ def test_an_archive_without_users_gives_its_tokens_to_the_first_admin(
     session.expire_all()
     token = session.scalars(select(ApiToken)).one()
     assert (token.user.username, token.user.role) == ("owner", UserRole.ADMIN)
+    assert token.profile.user_id == token.user_id
 
 
 def test_an_archive_with_users_replaces_the_first_admin_of_a_new_install(
@@ -496,3 +504,87 @@ def test_an_archive_with_users_replaces_the_first_admin_of_a_new_install(
 
     session.expire_all()
     assert sorted(session.scalars(select(User.username))) == before
+
+
+# Per-reader article columns of archives from before profiles.
+_READER_KEYS = (
+    "state",
+    "rank",
+    "shown_at",
+    "opened_at",
+    "brief_opened_at",
+    "digest_date",
+    "digest_position",
+    "digest_title",
+    "summary",
+    "why_it_matters",
+    "topic",
+)
+
+
+def as_stage_1(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A current archive (one profile per user) as an archive from before profiles.
+
+    Per-reader columns sit on the article rows, nothing names a profile, and the
+    users come after the change log, as that schema ordered its tables.
+    """
+    header, *rows, trailer = lines
+    by_article = {
+        line["row"]["article_id"]: line["row"]
+        for line in rows
+        if line["table"] == "profile_articles"
+    }
+    old: list[dict[str, Any]] = []
+    users: list[dict[str, Any]] = []
+    for line in rows:
+        table, row = line["table"], line["row"]
+        if table in ("profiles", "profile_articles"):
+            continue
+        row.pop("profile_id", None)
+        if table == "articles":
+            reader = by_article.get(row["id"], {"state": "seen"})
+            row.update({key: reader.get(key) for key in _READER_KEYS})
+        (users if table == "users" else old).append(line)
+    tokens = [line for line in old if line["table"] == "api_tokens"]
+    old = [line for line in old if line["table"] != "api_tokens"]
+    counts = dict(trailer["end"]["counts"])
+    del counts["profiles"], counts["profile_articles"]
+    return [
+        {**header, "revision": "33d0668fdb03"},
+        *old,
+        *users,
+        *tokens,
+        {"end": {"counts": counts}},
+    ]
+
+
+def test_a_stage_1_archive_puts_reader_state_in_the_default_profile(
+    session: Session, sessions: sessionmaker[Session], make: Factories
+) -> None:
+    fill_every_table(session, make)
+    lines = as_stage_1(export_lines(session))
+    clear(session)
+    make.user("owner")  # what `brzask migrate` leaves in a new database
+
+    import_archive(sessions, io.BytesIO(lines_to_archive(lines)))
+
+    session.expire_all()
+    profiles = session.scalars(select(Profile).order_by(Profile.id)).all()
+    assert sorted((p.user.username, p.slug) for p in profiles) == [
+        ("alice", "main"),
+        ("owner", "main"),
+    ]
+    main = next(p for p in profiles if p.user.username == "owner")
+    readers = session.scalars(select(ProfileArticle)).all()
+    assert {r.profile_id for r in readers} == {main.id}
+    assert len(readers) == 2
+    shown = next(r for r in readers if r.digest_date is not None)
+    assert (shown.summary, shown.topic, shown.opened_at) == (
+        "A summary.",
+        "AI",
+        NOW + timedelta(hours=2),
+    )
+    assert {i.profile_id for i in session.scalars(select(Interest))} == {main.id}
+    token = session.scalars(select(ApiToken)).one()
+    assert (token.user.username, token.profile.slug) == ("alice", "main")
+    assert session.scalar(select(func.count()).select_from(User)) == 2

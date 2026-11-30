@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from brzask.db.models import Article, DeepDive, DeepDiveStatus, RunKind
 from brzask.repositories import DeepDiveRepository
 from brzask.repositories.deep_dives import DuplicateDeepDiveError
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 
 AT = datetime(2026, 11, 23, 9, 0, tzinfo=UTC)
@@ -15,7 +16,7 @@ AT = datetime(2026, 11, 23, 9, 0, tzinfo=UTC)
 
 def test_create_refuses_a_duplicate_in_progress(session: Session, make: Factories) -> None:
     article = make.article()
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, default_profile(session).id)
     first = repository.create(article.id, "for Proxmox")
     assert (first.status, first.focus) == (DeepDiveStatus.QUEUED, "for Proxmox")
 
@@ -30,7 +31,7 @@ def test_create_refuses_a_duplicate_in_progress(session: Session, make: Factorie
 
 def test_a_running_dive_counts_as_in_progress(session: Session, make: Factories) -> None:
     article = make.article()
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, default_profile(session).id)
     dive = repository.create(article.id, "")
     repository.start(dive.id, make.run(AT, kind=RunKind.DEEP_DIVE).id)
     with pytest.raises(DuplicateDeepDiveError):
@@ -38,7 +39,7 @@ def test_a_running_dive_counts_as_in_progress(session: Session, make: Factories)
 
 
 def test_the_same_focus_on_another_article_is_fine(session: Session, make: Factories) -> None:
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, default_profile(session).id)
     repository.create(make.article().id, "x")
     repository.create(make.article().id, "x")
 
@@ -63,7 +64,7 @@ def dive_in(
 
 def test_counts(session: Session, make: Factories) -> None:
     article = make.article()
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, default_profile(session).id)
     dive_in(repository, article.id, DeepDiveStatus.DONE)
     dive_in(repository, article.id, DeepDiveStatus.DONE)
     dive_in(repository, article.id, DeepDiveStatus.DONE, read=True)
@@ -75,7 +76,7 @@ def test_counts(session: Session, make: Factories) -> None:
 
 
 def test_finish_stores_the_report(session: Session, make: Factories) -> None:
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, default_profile(session).id)
     dive = repository.create(make.article().id, "")
     run = make.run(AT, kind=RunKind.DEEP_DIVE)
     repository.start(dive.id, run.id)
@@ -99,7 +100,7 @@ def test_finish_stores_the_report(session: Session, make: Factories) -> None:
 
 
 def test_mark_read_keeps_the_first_time(session: Session, make: Factories) -> None:
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, default_profile(session).id)
     dive = dive_in(repository, make.article().id, DeepDiveStatus.DONE)
 
     assert repository.mark_read(dive.id, AT)
@@ -109,7 +110,7 @@ def test_mark_read_keeps_the_first_time(session: Session, make: Factories) -> No
 
 
 def test_a_dive_not_done_stays_unread(session: Session, make: Factories) -> None:
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, default_profile(session).id)
     dive = dive_in(repository, make.article().id, DeepDiveStatus.RUNNING)
 
     assert repository.mark_read(dive.id, AT)
@@ -118,7 +119,7 @@ def test_a_dive_not_done_stays_unread(session: Session, make: Factories) -> None
 
 def test_fail_interrupted_touches_only_active_ones(session: Session, make: Factories) -> None:
     article = make.article()
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, default_profile(session).id)
     queued = dive_in(repository, article.id, DeepDiveStatus.QUEUED)
     running = dive_in(repository, article.id, DeepDiveStatus.RUNNING)
     done = dive_in(repository, article.id, DeepDiveStatus.DONE)
@@ -136,7 +137,7 @@ def test_fail_interrupted_touches_only_active_ones(session: Session, make: Facto
 
 def test_page_is_newest_first_and_pages_by_before(session: Session, make: Factories) -> None:
     article = make.article()
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, default_profile(session).id)
     dives = [repository.create(article.id, f"f{n}") for n in range(3)]
     for n, dive in enumerate(dives):
         dive.created_at = AT + timedelta(minutes=n)
@@ -149,6 +150,6 @@ def test_page_is_newest_first_and_pages_by_before(session: Session, make: Factor
 
 def test_deleting_the_article_deletes_its_dives(session: Session, make: Factories) -> None:
     article = make.article()
-    DeepDiveRepository(session).create(article.id, "")
+    DeepDiveRepository(session, default_profile(session).id).create(article.id, "")
     session.execute(delete(Article).where(Article.id == article.id))
     assert session.scalars(select(DeepDive)).all() == []

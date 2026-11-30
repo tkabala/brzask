@@ -21,6 +21,7 @@ from brzask.api.problems import ProblemError
 from brzask.config import get_settings
 from brzask.db.models import TokenScope, UserRole
 from brzask.services import digests, tokens
+from brzask.services.profiles import default_profile
 
 router = APIRouter(tags=["digests"])
 
@@ -72,17 +73,17 @@ def get_feed(
     origin = public_origin(request, config)
     entries = [
         FeedEntry(
-            id=f"urn:brzask:article:{article.id}",
-            title=article.digest_title or article.title,
-            link=origin + config.open_url(article.id),
-            summary=article.summary,
-            why_it_matters=article.why_it_matters,
-            topic=article.topic,
-            source=article.source.name if article.source else None,
-            published=article.shown_at or article.first_seen_at,
+            id=f"urn:brzask:article:{row.article_id}",
+            title=row.digest_title or row.article.title,
+            link=origin + config.open_url(row.article_id),
+            summary=row.summary,
+            why_it_matters=row.why_it_matters,
+            topic=row.topic,
+            source=row.article.source.name if row.article.source else None,
+            published=row.shown_at or row.article.first_seen_at,
         )
-        for day in digests.recent_digests(session, FEED_DAYS)
-        for article in day.articles
+        for day in digests.recent_digests(session, default_profile(session).id, FEED_DAYS)
+        for row in day.articles
     ]
     updated = max((e.published for e in entries), default=NO_ENTRIES)
     body = atom_feed(

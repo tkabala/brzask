@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from brzask.db.models import MessageStatus
 from brzask.repositories import ConversationRepository
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 from tests.services.conversation_fakes import NOW, VALID
 
@@ -13,7 +14,7 @@ from tests.services.conversation_fakes import NOW, VALID
 def test_answers_in_progress_settle_on_start(
     app: FastAPI, session: Session, make: Factories
 ) -> None:
-    repository = ConversationRepository(session)
+    repository = ConversationRepository(session, default_profile(session).id)
     writing = repository.add_question(repository.get_or_create(make.article().id).id, "Q?", NOW)[1]
     other = repository.get_or_create(make.article().id)
     searching = repository.add_question(other.id, "Q?", NOW)[1]

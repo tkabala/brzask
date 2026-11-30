@@ -12,8 +12,9 @@ from typing import Literal
 
 from sqlalchemy.orm import Session
 
-from brzask.repositories import ArticleRepository
+from brzask.repositories import ProfileArticleRepository
 from brzask.services.errors import ServiceError
+from brzask.services.profiles import default_profile
 
 MAX_DAYS = 90
 NO_KEY = "(none)"
@@ -45,7 +46,7 @@ def open_stats(session: Session, today: date, days: int) -> OpenStats:
     if not 1 <= days <= MAX_DAYS:
         raise ServiceError(f"the window must be between 1 and {MAX_DAYS} days")
     since = today - timedelta(days=days - 1)
-    articles = ArticleRepository(session)
+    articles = ProfileArticleRepository(session, default_profile(session).id)
 
     def counts(by: Literal["source", "topic"]) -> list[OpenCount]:
         rows = [

@@ -14,10 +14,22 @@ class ApiTokenRepository:
         self.session = session
 
     def add(
-        self, *, user_id: int, name: str, prefix: str, token_hash: str, scope: TokenScope
+        self,
+        *,
+        user_id: int,
+        profile_id: int,
+        name: str,
+        prefix: str,
+        token_hash: str,
+        scope: TokenScope,
     ) -> ApiToken:
         token = ApiToken(
-            user_id=user_id, name=name, prefix=prefix, token_hash=token_hash, scope=scope
+            user_id=user_id,
+            profile_id=profile_id,
+            name=name,
+            prefix=prefix,
+            token_hash=token_hash,
+            scope=scope,
         )
         self.session.add(token)
         self.session.flush()

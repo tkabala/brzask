@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from brzask.db.models import Article, ArticleContent, BriefBasis, ContentKind
 from brzask.repositories import BriefRepository
 from brzask.services.briefs import Brief, Chapter
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 
 DAY = date(2026, 11, 16)
@@ -72,7 +73,9 @@ def test_missing_lists_recent_digest_articles_with_content_and_no_brief(
     repository = BriefRepository(session)
     repository.save(briefed, BRIEF, BriefBasis.FULL_TEXT, "test/model")
 
-    missing = repository.missing(since=date(2026, 11, 15), until=DAY)
+    missing = repository.missing(
+        since=date(2026, 11, 15), until=DAY, profile_id=default_profile(session).id
+    )
 
     assert [article.id for article, _ in missing] == [yesterday, earlier, later]
     assert all(content.article_id == article.id for article, content in missing)
@@ -82,7 +85,9 @@ def test_missing_stops_at_until(session: Session, make: Factories) -> None:
     yesterday = with_content(make, date(2026, 11, 15))
     with_content(make, DAY)  # after `until`
 
-    missing = BriefRepository(session).missing(since=date(2026, 11, 15), until=date(2026, 11, 15))
+    missing = BriefRepository(session).missing(
+        since=date(2026, 11, 15), until=date(2026, 11, 15), profile_id=default_profile(session).id
+    )
 
     assert [article.id for article, _ in missing] == [yesterday]
 

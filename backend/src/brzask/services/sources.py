@@ -14,6 +14,7 @@ from brzask.log import get_logger
 from brzask.repositories import ChangeRepository, SourceRepository
 from brzask.repositories.sources import SourceStats
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
+from brzask.services.profiles import default_profile
 from brzask.services.refs import as_id
 
 log = get_logger(__name__)
@@ -165,7 +166,9 @@ def recent_stats(
     session: Session, now: datetime, source_ids: Collection[int]
 ) -> dict[int, SourceStats]:
     """What the sources `source_ids` produced over the last `RECENT` days."""
-    return SourceRepository(session).stats(now - RECENT, source_ids)
+    return SourceRepository(session).stats(
+        now - RECENT, source_ids, profile_id=default_profile(session).id
+    )
 
 
 def ensure_unknown(session: Session, url: str) -> None:

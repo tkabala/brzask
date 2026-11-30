@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Article
+from brzask.db.models import Article, ProfileArticle
 from brzask.services.auth import link_signature
 from tests.api.conftest import SECRET
 from tests.factories import Factories
@@ -13,7 +13,9 @@ from tests.factories import Factories
 
 def opened_at(session: Session, article: Article) -> object:
     session.expire_all()
-    return session.scalar(select(Article.opened_at).where(Article.id == article.id))
+    return session.scalar(
+        select(ProfileArticle.opened_at).where(ProfileArticle.article_id == article.id)
+    )
 
 
 @pytest.fixture

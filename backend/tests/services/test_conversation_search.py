@@ -29,6 +29,7 @@ from brzask.services.conversation.search import (
 )
 from brzask.services.deep_dive.plan import Queries
 from brzask.services.errors import ConflictError
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 from tests.services.conversation_fakes import NOW, VALID, FakeModel, always, clients, readable
 from tests.services.deep_dive_fakes import FakeSearch
@@ -54,15 +55,17 @@ def search_clients(model: FakeModel, **fields: Any) -> SearchClients:
 def answered(sessions: sessionmaker[Session], session: Session, make: Factories) -> int:
     """An article's conversation with one done answer, now searching."""
     article = readable(session, make)
-    _, answer_id = ask(sessions, clients(), article.id, "How do I enable it?", NOW)
-    start_search(session, answer_id, None, clients().timezone, NOW)
+    _, answer_id = ask(
+        sessions, clients(), default_profile(session).id, article.id, "How do I enable it?", NOW
+    )
+    start_search(session, default_profile(session).id, answer_id, None, clients().timezone, NOW)
     session.commit()
     return answer_id
 
 
 def stored(session: Session, message_id: int) -> ConversationMessage:
     session.expire_all()
-    message = ConversationRepository(session).message(message_id)
+    message = ConversationRepository(session, default_profile(session).id).message(message_id)
     assert message is not None
     return message
 
@@ -91,7 +94,9 @@ def test_search_round_adds_sources_and_rewrites_the_answer(
     assert (answer.status, answer.searched, answer.note) == (MessageStatus.DONE, True, None)
     assert answer.answer is not None
     assert answer.answer["answer"] == [{"text": "Use io_uring.", "sources": [1, 2]}]
-    sources = ConversationRepository(session).sources(answer.conversation_id)
+    sources = ConversationRepository(session, default_profile(session).id).sources(
+        answer.conversation_id
+    )
     assert [(s.n, s.url, s.origin, s.text) for s in sources][1:] == [
         (2, DOCS, ConversationSourceOrigin.WEB, "Set io_method = io_uring.")
     ]
@@ -134,7 +139,7 @@ def test_search_that_finds_only_known_urls_keeps_the_answer(
 ) -> None:
     answer_id = answered(sessions, session, make)
     conversation_id = stored(session, answer_id).conversation_id
-    ConversationRepository(session).add_sources(
+    ConversationRepository(session, default_profile(session).id).add_sources(
         conversation_id,
         [NewSource(DOCS, "io docs", ConversationSourceOrigin.WEB, text="Already read.")],
     )
@@ -159,14 +164,14 @@ def test_a_known_url_without_text_gains_it_and_counts_as_new(
 ) -> None:
     answer_id = answered(sessions, session, make)
     conversation_id = stored(session, answer_id).conversation_id
-    ConversationRepository(session).add_sources(
+    ConversationRepository(session, default_profile(session).id).add_sources(
         conversation_id, [NewSource(DOCS, "io docs", ConversationSourceOrigin.REPORT)]
     )
     session.commit()
 
     search_round(sessions, search_clients(FakeModel(by_call(QUERIES, REWRITTEN))), answer_id, NOW)
 
-    sources = ConversationRepository(session).sources(conversation_id)
+    sources = ConversationRepository(session, default_profile(session).id).sources(conversation_id)
     assert [(s.n, s.origin, s.text) for s in sources][1:] == [
         (2, ConversationSourceOrigin.REPORT, "Set io_method = io_uring.")
     ]
@@ -191,8 +196,10 @@ def test_a_failed_answer_searched_without_result_stays_failed(
 ) -> None:
     article = readable(session, make)
     failing = FakeModel(always(LLMError("boom")))
-    _, answer_id = ask(sessions, clients(failing), article.id, "Why?", NOW)
-    start_search(session, answer_id, None, clients().timezone, NOW)
+    _, answer_id = ask(
+        sessions, clients(failing), default_profile(session).id, article.id, "Why?", NOW
+    )
+    start_search(session, default_profile(session).id, answer_id, None, clients().timezone, NOW)
     session.commit()
 
     search_round(sessions, search_clients(FakeModel(always({})), search=None), answer_id, NOW)
@@ -230,7 +237,7 @@ def test_search_without_web_search_uses_the_archive(
     )
 
     conversation_id = stored(session, answer_id).conversation_id
-    sources = ConversationRepository(session).sources(conversation_id)
+    sources = ConversationRepository(session, default_profile(session).id).sources(conversation_id)
     assert [(s.url, s.origin, s.article_id, s.text) for s in sources][1:] == [
         ("https://old.example/tuning", ConversationSourceOrigin.ARCHIVE, older.id, "Tune it.")
     ]
@@ -240,13 +247,13 @@ def test_start_search_only_on_the_latest_finished_answer(
     sessions: sessionmaker[Session], session: Session, make: Factories
 ) -> None:
     article = readable(session, make)
-    _, first = ask(sessions, clients(), article.id, "Why?", NOW)
-    _, second = ask(sessions, clients(), article.id, "And?", NOW)
+    _, first = ask(sessions, clients(), default_profile(session).id, article.id, "Why?", NOW)
+    _, second = ask(sessions, clients(), default_profile(session).id, article.id, "And?", NOW)
     with pytest.raises(ConflictError):
-        start_search(session, first, None, clients().timezone, NOW)
-    start_search(session, second, None, clients().timezone, NOW)
+        start_search(session, default_profile(session).id, first, None, clients().timezone, NOW)
+    start_search(session, default_profile(session).id, second, None, clients().timezone, NOW)
     with pytest.raises(ConflictError):
-        start_search(session, second, None, clients().timezone, NOW)
+        start_search(session, default_profile(session).id, second, None, clients().timezone, NOW)
     assert stored(session, second).status is MessageStatus.SEARCHING
 
 

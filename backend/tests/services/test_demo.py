@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from brzask.db.models import PIPELINE_KINDS, RunStatus, SourceStatus
 from brzask.repositories import (
-    ArticleRepository,
     InterestRepository,
+    ProfileArticleRepository,
     RunRepository,
     SourceRepository,
 )
@@ -17,6 +17,7 @@ from brzask.services.demo.__main__ import render
 from brzask.services.demo.plan import CANDIDATES, DAYS, DIGEST_SIZE, PAUSED
 from brzask.services.digests import explain_ranking
 from brzask.services.errors import ServiceError
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 
 TODAY = date(2026, 10, 21)
@@ -55,10 +56,12 @@ def test_some_articles_are_opened_on_most_days() -> None:
 def test_seeds_the_plan(session: Session) -> None:
     plan = seed_demo(session, TODAY, ZONE)
 
-    articles = ArticleRepository(session)
+    articles = ProfileArticleRepository(session, default_profile(session).id)
     today = articles.digest(TODAY)
     assert [a.digest_position for a in today] == list(range(1, DIGEST_SIZE + 1))
-    assert [a.title for a in today] == [a.title for a in plan.articles if a.digest_date == TODAY]
+    assert [a.article.title for a in today] == [
+        a.title for a in plan.articles if a.digest_date == TODAY
+    ]
     assert sum(d.opened for d in articles.digest_days(40)) == sum(
         1 for a in plan.articles if a.opened_at
     )
@@ -74,13 +77,15 @@ def test_seeds_the_plan(session: Session) -> None:
         s.name: s.fetch_failures for s in SourceRepository(session).find() if s.fetch_failures
     }
     assert failing == {"Slow Tech News": 3, "Old Dispatch": 25}
-    assert [i.active for i in InterestRepository(session).find()].count(False) == 1
+    assert [
+        i.active for i in InterestRepository(session, default_profile(session).id).find()
+    ].count(False) == 1
     runs = RunRepository(session)
     for kind in PIPELINE_KINDS:
         latest = runs.latest(kind)
         assert latest is not None
         assert latest.status is RunStatus.OK
-    explained = explain_ranking(session, today[0].id)
+    explained = explain_ranking(session, default_profile(session).id, today[0].article_id)
     assert (explained.ranking_method, explained.article.rank) == ("llm", 1)
 
 

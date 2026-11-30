@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from brzask.api import problems
 from brzask.api.articles import ArticleOut
 from brzask.api.auth import AuthConfig
-from brzask.api.deps import NO_NUL, Clients, DbSession
+from brzask.api.deps import NO_NUL, Clients, CurrentProfile, DbSession
 from brzask.config import get_settings
 from brzask.services import digests
 from brzask.services.embeddings import active_model
@@ -37,6 +37,7 @@ class SearchResults(BaseModel):
 )
 def search(
     session: DbSession,
+    profile: CurrentProfile,
     clients: Clients,
     config: AuthConfig,
     q: Annotated[
@@ -50,13 +51,13 @@ def search(
     worth reading.
     """
     embedder = clients.embedder(active_model(session, get_settings().embedding.model))
-    hits = search_articles(session, embedder, q, limit)
+    hits = search_articles(session, profile.id, embedder, q, limit)
     briefed = digests.briefed(session, [h.article for h in hits])
     return SearchResults(
         model=embedder.model,
         items=[
             SearchHit(
-                article=ArticleOut.of(h.article, config, h.article.id in briefed),
+                article=ArticleOut.of(h.article, config, h.article.article_id in briefed),
                 similarity=h.similarity,
             )
             for h in hits

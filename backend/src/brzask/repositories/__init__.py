@@ -15,6 +15,7 @@ from brzask.repositories.deep_dives import DeepDiveRepository
 from brzask.repositories.embeddings import EmbeddingRepository
 from brzask.repositories.interests import InterestRepository
 from brzask.repositories.login_sessions import LoginSessionRepository
+from brzask.repositories.profile_articles import ProfileArticleRepository
 from brzask.repositories.runs import RunRepository
 from brzask.repositories.settings import SettingRepository
 from brzask.repositories.sources import SourceRepository
@@ -32,6 +33,7 @@ __all__ = [
     "EmbeddingRepository",
     "InterestRepository",
     "LoginSessionRepository",
+    "ProfileArticleRepository",
     "RunRepository",
     "SettingRepository",
     "SourceRepository",

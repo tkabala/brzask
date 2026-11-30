@@ -22,11 +22,12 @@ from brzask.db.models import (
     ArticleContent,
     ArticleState,
     ContentKind,
+    ProfileArticle,
     RunKind,
     RunStatus,
     Source,
 )
-from brzask.repositories import ArticleRepository, EmbeddingRepository
+from brzask.repositories import EmbeddingRepository, ProfileArticleRepository
 from brzask.services import briefs
 from brzask.services.digest import pipeline
 from brzask.services.digest.dedup import Deduplicated, Drop
@@ -35,6 +36,7 @@ from brzask.services.digest.pool import Candidate
 from brzask.services.digest.selection import DIGEST_SIZE, Pick
 from brzask.services.embeddings import switch_model
 from brzask.services.pause import pause
+from brzask.services.profiles import default_profile
 from brzask.services.runs import RunContext, run_pipeline
 from tests.factories import TEST_MODEL, Factories, unit_vector
 from tests.services.digest.fakes import (
@@ -135,9 +137,9 @@ def run(
     )
 
 
-def shown(session: Session) -> list[Article]:
+def shown(session: Session) -> list[ProfileArticle]:
     session.expire_all()
-    return list(ArticleRepository(session).digest(TODAY))
+    return list(ProfileArticleRepository(session, default_profile(session).id).digest(TODAY))
 
 
 def test_a_run_builds_and_stores_todays_digest(
@@ -152,11 +154,11 @@ def test_a_run_builds_and_stores_todays_digest(
     digest = shown(session)
     assert [a.digest_position for a in digest] == list(range(1, DIGEST_SIZE + 1))
     assert all(a.state is ArticleState.SHOWN and a.shown_at == NOW for a in digest)
-    assert digest[0].digest_title == f"T {digest[0].link}"
+    assert digest[0].digest_title == f"T {digest[0].article.link}"
     assert (digest[0].summary, digest[0].why_it_matters, digest[0].topic) == ("S", "W", "X")
     assert all(a.rank is not None for a in digest)
-    vectors = EmbeddingRepository(session).of_articles([a.id for a in digest], TEST_MODEL)
-    assert vectors.keys() == {a.id for a in digest}
+    vectors = EmbeddingRepository(session).of_articles([a.article_id for a in digest], TEST_MODEL)
+    assert vectors.keys() == {a.article_id for a in digest}
     assert model.purposes == ["ranking", "selection"]
     stats = finished.stats
     assert stats["date"] == TODAY.isoformat()
@@ -213,9 +215,13 @@ def test_a_repeat_of_a_shown_article_is_marked_to_stay_out(
 
     assert finished.status is RunStatus.OK, finished.error
     assert finished.stats["deduplication"]["cross_day_dropped"] == 1
-    stored = session.scalars(select(Article).where(Article.link == repeat)).one()
+    stored = session.scalars(
+        select(ProfileArticle).join(Article).where(Article.link == repeat)
+    ).one()
     assert stored.state is ArticleState.REPEAT
-    others = session.scalars(select(Article).where(Article.state == ArticleState.REPEAT)).all()
+    others = session.scalars(
+        select(ProfileArticle).where(ProfileArticle.state == ArticleState.REPEAT)
+    ).all()
     assert others == [stored]
 
 
@@ -271,8 +277,10 @@ def test_digest_stores_content_for_picks_only(
     assert finished.status is RunStatus.OK, finished.error
     picked = shown(session)
     stored = session.scalars(select(ArticleContent)).all()
-    assert {c.article_id for c in stored} == {a.id for a in picked}
-    assert all(a.extracted_text is None or len(a.extracted_text) <= 4000 for a in picked)
+    assert {c.article_id for c in stored} == {a.article_id for a in picked}
+    assert all(
+        a.article.extracted_text is None or len(a.article.extracted_text) <= 4000 for a in picked
+    )
     assert all(c.text for c in stored)
     long = [c for c in stored if len(c.text) > 4000]
     assert all(c.kind is ContentKind.PAGE for c in long)
@@ -305,7 +313,7 @@ def test_a_failed_selection_shows_nothing_and_keeps_the_pool(
         run(sessions, clients(feeds_for(sources), model))
 
     assert shown(session) == []
-    stored = session.scalars(select(Article)).all()
+    stored = session.scalars(select(ProfileArticle)).all()
     assert len(stored) == 12
     assert all(article.state is ArticleState.SEEN for article in stored)
 
@@ -495,7 +503,7 @@ def test_a_run_writes_a_brief_per_picked_article(
     finished = run(sessions, with_long_texts(clients(feeds_for(sources), model), sources))
 
     assert finished.status is RunStatus.OK, finished.error
-    assert {b.article_id for b in stored_briefs(session)} == {a.id for a in shown(session)}
+    assert {b.article_id for b in stored_briefs(session)} == {a.article_id for a in shown(session)}
     assert finished.stats["briefs"] == {
         "written": DIGEST_SIZE,
         "failed": 0,

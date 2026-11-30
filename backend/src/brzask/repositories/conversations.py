@@ -42,12 +42,23 @@ class NewSource:
 
 
 class ConversationRepository:
-    def __init__(self, session: Session) -> None:
+    """Conversations of one profile, or of every profile when `profile_id` is None (the
+    worker answering them)."""
+
+    def __init__(self, session: Session, profile_id: int | None = None) -> None:
         self.session = session
+        self.profile_id = profile_id
+
+    def _profile(self) -> int:
+        if self.profile_id is None:
+            raise ValueError("a conversation belongs to a profile")
+        return self.profile_id
 
     def for_article(self, article_id: int) -> Conversation | None:
         return self.session.scalar(
-            select(Conversation).where(Conversation.article_id == article_id)
+            select(Conversation).where(
+                Conversation.profile_id == self._profile(), Conversation.article_id == article_id
+            )
         )
 
     def get_or_create(self, article_id: int) -> Conversation:
@@ -56,11 +67,16 @@ class ConversationRepository:
         if conversation is None:
             self.session.execute(
                 insert(Conversation)
-                .values(article_id=article_id)
-                .on_conflict_do_nothing(index_elements=[Conversation.article_id])
+                .values(profile_id=self._profile(), article_id=article_id)
+                .on_conflict_do_nothing(
+                    index_elements=[Conversation.profile_id, Conversation.article_id]
+                )
             )
             conversation = self.session.scalars(
-                select(Conversation).where(Conversation.article_id == article_id)
+                select(Conversation).where(
+                    Conversation.profile_id == self._profile(),
+                    Conversation.article_id == article_id,
+                )
             ).one()
         return conversation
 
@@ -73,7 +89,13 @@ class ConversationRepository:
         ).all()
 
     def message(self, message_id: int) -> ConversationMessage | None:
-        return self.session.get(ConversationMessage, message_id)
+        message = self.session.get(ConversationMessage, message_id)
+        if message is None or self.profile_id is None:
+            return message
+        owner = self.session.scalar(
+            select(Conversation.profile_id).where(Conversation.id == message.conversation_id)
+        )
+        return message if owner == self.profile_id else None
 
     def latest_answer(self, conversation_id: int) -> ConversationMessage | None:
         return self.session.scalar(
@@ -228,6 +250,7 @@ class ConversationRepository:
             select(Conversation.article_id, func.count())
             .join(ConversationMessage)
             .where(
+                Conversation.profile_id == self._profile(),
                 Conversation.article_id.in_(ids),
                 ConversationMessage.role == MessageRole.USER,
             )

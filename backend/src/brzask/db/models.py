@@ -115,7 +115,10 @@ class Interest(TimestampMixin, Base):
     __tablename__ = "interests"
 
     id: Mapped[int] = _id()
-    topic: Mapped[str] = mapped_column(comment="Unique ignoring case, as people type topics.")
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    topic: Mapped[str] = mapped_column(
+        comment="Unique per profile ignoring case, as people type topics."
+    )
     keywords: Mapped[list[str]] = mapped_column(
         server_default=text("'{}'"), comment="Can only widen the topic."
     )
@@ -125,7 +128,9 @@ class Interest(TimestampMixin, Base):
     )
     active: Mapped[bool] = mapped_column(server_default=text("true"))
 
-    __table_args__ = (Index("uq_interests_lower_topic", func.lower(topic), unique=True),)
+    __table_args__ = (
+        Index("uq_interests_profile_id_lower_topic", profile_id, func.lower(topic), unique=True),
+    )
 
 
 # --- Articles --------------------------------------------------------------------
@@ -150,6 +155,29 @@ class Article(Base):
     published_at: Mapped[datetime | None]
     first_seen_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
 
+    extracted_text: Mapped[str | None] = mapped_column(
+        comment="The text that was embedded, so another model can embed it again."
+    )
+    extracted_by: Mapped[str | None] = mapped_column(comment="Extractor that produced the text.")
+
+    source: Mapped[Source | None] = relationship(back_populates="articles")
+
+
+class ProfileArticle(Base):
+    """One profile's view of an article: its place in the pool, the digest and the opens.
+
+    A row exists once the article entered that profile's pool; the article's facts
+    (link, title, text, vectors, briefs) are shared by every profile.
+    """
+
+    __tablename__ = "profile_articles"
+
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
     state: Mapped[ArticleState] = mapped_column(
         text_enum(ArticleState, "article_state"),
         default=ArticleState.SEEN,
@@ -164,11 +192,6 @@ class Article(Base):
         comment="First view of the brief; a preference signal with opened_at."
     )
 
-    extracted_text: Mapped[str | None] = mapped_column(
-        comment="The text that was embedded, so another model can embed it again."
-    )
-    extracted_by: Mapped[str | None] = mapped_column(comment="Extractor that produced the text.")
-
     # Set when the article is picked for a digest.
     digest_date: Mapped[date | None]
     digest_position: Mapped[int | None]
@@ -177,7 +200,7 @@ class Article(Base):
     why_it_matters: Mapped[str | None]
     topic: Mapped[str | None]
 
-    source: Mapped[Source | None] = relationship(back_populates="articles")
+    article: Mapped[Article] = relationship(lazy="joined", innerjoin=True)
 
     @hybrid_property
     def engaged_at(self) -> datetime | None:
@@ -200,10 +223,16 @@ class Article(Base):
         CheckConstraint(
             "state = 'shown' OR digest_date IS NULL", name="only_shown_articles_in_digest"
         ),
-        UniqueConstraint("digest_date", "digest_position"),
-        Index(None, "opened_at", postgresql_where=text("opened_at IS NOT NULL")),
-        Index(None, "brief_opened_at", postgresql_where=text("brief_opened_at IS NOT NULL")),
-        Index(None, "shown_at", postgresql_where=text("shown_at IS NOT NULL")),
+        UniqueConstraint("profile_id", "digest_date", "digest_position"),
+        Index(None, "profile_id", "state"),
+        Index(None, "profile_id", "opened_at", postgresql_where=text("opened_at IS NOT NULL")),
+        Index(
+            None,
+            "profile_id",
+            "brief_opened_at",
+            postgresql_where=text("brief_opened_at IS NOT NULL"),
+        ),
+        Index(None, "profile_id", "shown_at", postgresql_where=text("shown_at IS NOT NULL")),
     )
 
 
@@ -285,6 +314,9 @@ class DeepDive(Base):
     __tablename__ = "deep_dives"
 
     id: Mapped[int] = _id()
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), index=True
+    )
     article_id: Mapped[int] = mapped_column(
         ForeignKey("articles.id", ondelete="CASCADE"), index=True
     )
@@ -319,6 +351,19 @@ class DeepDive(Base):
     read_at: Mapped[datetime | None]
 
     article: Mapped[Article] = relationship(lazy="joined")
+    reader: Mapped[ProfileArticle | None] = relationship(
+        primaryjoin="and_(DeepDive.profile_id == foreign(ProfileArticle.profile_id), "
+        "DeepDive.article_id == foreign(ProfileArticle.article_id))",
+        viewonly=True,
+        lazy="joined",
+    )
+    """The article as the dive's profile sees it."""
+
+    @property
+    def title(self) -> str:
+        """The article's title, in the digest language when it was in a digest."""
+        digest_title = self.reader.digest_title if self.reader is not None else None
+        return digest_title or self.article.title
 
 
 class Conversation(Base):
@@ -327,12 +372,15 @@ class Conversation(Base):
     __tablename__ = "conversations"
 
     id: Mapped[int] = _id()
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
     article_id: Mapped[int] = mapped_column(
-        ForeignKey("articles.id", ondelete="CASCADE"), unique=True
+        ForeignKey("articles.id", ondelete="CASCADE"), index=True
     )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     article: Mapped[Article] = relationship(lazy="joined")
+
+    __table_args__ = (UniqueConstraint("profile_id", "article_id"),)
 
 
 class MessageRole(StrEnum):
@@ -498,6 +546,10 @@ class Change(Base):
 
     id: Mapped[int] = _id()
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
+    profile_id: Mapped[int | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL"),
+        comment="The profile changed; null for shared sources and settings.",
+    )
     actor: Mapped[str] = mapped_column(comment="e.g. 'user', 'pipeline:review', 'token:<name>'.")
     action: Mapped[str] = mapped_column(comment="e.g. 'source.mute', 'interest.update'.")
     entity_type: Mapped[str]
@@ -538,6 +590,31 @@ class User(Base):
     __table_args__ = (Index("uq_users_lower_username", func.lower(username), unique=True),)
 
 
+# --- Profiles --------------------------------------------------------------------
+
+
+class Profile(Base):
+    """A reading context of one user: interests, digests, opens, deep dives, a feed."""
+
+    __tablename__ = "profiles"
+
+    id: Mapped[int] = _id()
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    slug: Mapped[str] = mapped_column(comment="Unique per user; the profile's part of URLs.")
+    name: Mapped[str]
+    language: Mapped[str | None] = mapped_column(
+        comment="Digest language ('en', 'pl'); null follows DIGEST_LANGUAGE."
+    )
+    position: Mapped[int] = mapped_column(
+        default=0, server_default=text("0"), comment="Order among the user's profiles."
+    )
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    user: Mapped[User] = relationship(lazy="joined")
+
+    __table_args__ = (UniqueConstraint("user_id", "slug"),)
+
+
 # --- API tokens ------------------------------------------------------------------
 
 
@@ -555,6 +632,11 @@ class ApiToken(Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), comment="Who the token acts as."
     )
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"),
+        index=True,
+        comment="The profile the token reads and changes; one of its user's.",
+    )
     name: Mapped[str] = mapped_column(comment="Unique per user.")
     prefix: Mapped[str] = mapped_column(comment="First characters of the token, to recognise it.")
     token_hash: Mapped[str] = mapped_column(
@@ -567,6 +649,7 @@ class ApiToken(Base):
     revoked_at: Mapped[datetime | None]
 
     user: Mapped[User] = relationship(lazy="joined")
+    profile: Mapped[Profile] = relationship(lazy="joined")
 
     __table_args__ = (UniqueConstraint("user_id", "name"),)
 

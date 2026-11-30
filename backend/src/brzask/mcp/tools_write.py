@@ -20,7 +20,7 @@ from brzask.clients.feed_finder import with_scheme
 from brzask.db.models import Interest, Source, SourceOrigin, SourceStatus
 from brzask.mcp import models
 from brzask.mcp.errors import service_errors
-from brzask.mcp.server import McpDeps, require_change
+from brzask.mcp.server import McpDeps, current_profile_id, require_change
 from brzask.services import interests, proposals, sources
 from brzask.services import pause as pausing
 from brzask.services.errors import ConflictError
@@ -161,7 +161,12 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
 
             def write() -> Interest:
                 return interests.add_interest(
-                    session, topic, actor=actor, keywords=keywords, notes=notes
+                    session,
+                    current_profile_id(session),
+                    topic,
+                    actor=actor,
+                    keywords=keywords,
+                    notes=notes,
                 )
 
             if identity.proposes:
@@ -184,6 +189,7 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
             def write() -> Interest:
                 return interests.edit_interest(
                     session,
+                    current_profile_id(session),
                     interest,
                     actor=actor,
                     topic=topic,

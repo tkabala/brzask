@@ -51,11 +51,11 @@ def test_migrations_match_the_models(empty_database_url: str, engine: Engine) ->
 def test_constraints_from_the_models_exist(empty_database_url: str, engine: Engine) -> None:
     migrate(empty_database_url)
 
-    checks = {check["name"] for check in inspect(engine).get_check_constraints("articles")}
+    checks = {check["name"] for check in inspect(engine).get_check_constraints("profile_articles")}
     assert {
-        "ck_articles_article_state",
-        "ck_articles_digest_date_and_position",
-        "ck_articles_only_shown_articles_in_digest",
+        "ck_profile_articles_article_state",
+        "ck_profile_articles_digest_date_and_position",
+        "ck_profile_articles_only_shown_articles_in_digest",
     } <= checks
     with engine.connect() as connection:
         column_type = connection.execute(
@@ -186,6 +186,102 @@ def test_users_downgrade_refuses_a_second_user(empty_database_url: str, engine: 
     command.downgrade(config, "b74fbe791275")
     unique = {c["name"] for c in inspect(engine).get_unique_constraints("api_tokens")}
     assert "uq_api_tokens_name" in unique
+
+
+def test_reader_state_moves_to_the_owners_main_profile(
+    empty_database_url: str, engine: Engine
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "33d0668fdb03")
+    with engine.begin() as connection:
+        owner_id = connection.execute(text("SELECT id FROM users")).scalar_one()
+        connection.execute(
+            text(
+                "INSERT INTO articles (link, title, state, shown_at, opened_at, digest_date, "
+                "digest_position, digest_title, summary, why_it_matters, topic, rank) VALUES "
+                "('https://a.example/1', 'Shown', 'shown', '2026-11-20 06:00+00', "
+                "'2026-11-20 09:00+00', '2026-11-20', 1, 'Tytuł', 'Sum', 'Why', 'AI', 3), "
+                "('https://a.example/2', 'Seen', 'seen', NULL, NULL, NULL, NULL, NULL, NULL, "
+                "NULL, NULL, NULL)"
+            )
+        )
+        connection.execute(text("INSERT INTO interests (topic) VALUES ('AI')"))
+        connection.execute(
+            text(
+                "INSERT INTO api_tokens (user_id, name, prefix, token_hash, scope) "
+                "VALUES (:owner, 'a', 'brz_a', 'ta', 'read')"
+            ),
+            {"owner": owner_id},
+        )
+        connection.execute(
+            text("INSERT INTO deep_dives (article_id) SELECT id FROM articles WHERE state='shown'")
+        )
+        connection.execute(
+            text(
+                "INSERT INTO conversations (article_id) SELECT id FROM articles "
+                "WHERE state = 'shown'"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with engine.connect() as connection:
+        profiles = connection.execute(text("SELECT id, user_id, slug FROM profiles")).all()
+        assert [tuple(row)[1:] for row in profiles] == [(owner_id, "main")]
+        main = profiles[0][0]
+        rows = connection.execute(
+            text(
+                "SELECT pa.profile_id, a.title, pa.state, pa.shown_at IS NOT NULL, "
+                "pa.opened_at IS NOT NULL, pa.digest_date::text, pa.digest_position, "
+                "pa.digest_title, pa.summary, pa.why_it_matters, pa.topic, pa.rank "
+                "FROM profile_articles pa JOIN articles a ON a.id = pa.article_id ORDER BY a.id"
+            )
+        ).all()
+        assert [tuple(row) for row in rows] == [
+            (main, "Shown", "shown", True, True, "2026-11-20", 1, "Tytuł", "Sum", "Why", "AI", 3),
+            (main, "Seen", "seen", False, False, None, None, None, None, None, None, None),
+        ]
+        owned = connection.execute(
+            text(
+                "SELECT profile_id FROM interests UNION ALL SELECT profile_id FROM api_tokens "
+                "UNION ALL SELECT profile_id FROM deep_dives "
+                "UNION ALL SELECT profile_id FROM conversations"
+            )
+        ).scalars()
+        assert list(owned) == [main] * 4
+        columns = {column["name"] for column in inspect(engine).get_columns("articles")}
+        assert "opened_at" not in columns
+
+
+def test_profiles_downgrade_refuses_a_second_profile(
+    empty_database_url: str, engine: Engine
+) -> None:
+    config = alembic_config(empty_database_url)
+    command.upgrade(config, "head")
+    with engine.begin() as connection:
+        connection.execute(
+            text("INSERT INTO profiles (user_id, slug, name) SELECT id, 'fun', 'Fun' FROM users")
+        )
+        connection.execute(
+            text("INSERT INTO articles (link, title) VALUES ('https://a.example/1', 'A')")
+        )
+        connection.execute(
+            text(
+                "INSERT INTO profile_articles (profile_id, article_id, opened_at) "
+                "SELECT p.id, a.id, '2026-11-20 09:00+00' FROM profiles p, articles a "
+                "WHERE p.slug = 'main'"
+            )
+        )
+
+    with pytest.raises(RuntimeError, match="more than one profile"):
+        command.downgrade(config, "33d0668fdb03")
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM profiles WHERE slug = 'fun'"))
+    command.downgrade(config, "33d0668fdb03")
+    with engine.connect() as connection:
+        opened = connection.execute(text("SELECT opened_at IS NOT NULL FROM articles")).scalar()
+    assert opened is True
 
 
 def test_cli_migrate_uses_the_database_settings(

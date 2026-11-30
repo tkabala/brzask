@@ -11,7 +11,7 @@ from datetime import UTC, tzinfo
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
-from brzask.db.models import Article, DeepDive
+from brzask.db.models import DeepDive, ProfileArticle
 from brzask.prompts import Language
 
 HEADINGS: dict[str, dict[str, str]] = {
@@ -90,14 +90,14 @@ def link_target(url: str) -> str:
     return quote(url.strip(), safe=":/?#[]@!$&'*+,;=%~-._")
 
 
-def render(dive: DeepDive, article: Article, language: Language, tz: tzinfo = UTC) -> str:
+def render(dive: DeepDive, article: ProfileArticle, language: Language, tz: tzinfo = UTC) -> str:
     """The dive as a Markdown document, headings in `language`, dated in `tz`."""
     words = HEADINGS.get(language.code, HEADINGS["en"])
     report: dict[str, Any] = dive.report or {"background": [], "practice": [], "further": []}
     sources = {int(s["n"]): s for s in dive.sources}
     finished = (dive.finished_at or dive.created_at).astimezone(tz)
-    lines = [f"# {escape(article.digest_title or article.title)}", ""]
-    lines.append(f"{finished:%Y-%m-%d} · {link_target(without_tracking(article.link))}")
+    lines = [f"# {escape(article.digest_title or article.article.title)}", ""]
+    lines.append(f"{finished:%Y-%m-%d} · {link_target(without_tracking(article.article.link))}")
     if dive.focus:
         lines.append(f"{words['focus']}: {escape(dive.focus)}")
 
@@ -129,10 +129,11 @@ def render(dive: DeepDive, article: Article, language: Language, tz: tzinfo = UT
     return "\n".join(lines) + "\n"
 
 
-def filename(dive: DeepDive, article: Article, tz: tzinfo = UTC) -> str:
+def filename(dive: DeepDive, article: ProfileArticle, tz: tzinfo = UTC) -> str:
     """`<finished date in tz>-<ascii slug of the title>.md`."""
     finished = (dive.finished_at or dive.created_at).astimezone(tz)
-    return f"{finished:%Y-%m-%d}-{slug(article.digest_title or article.title, 'deep-dive')}.md"
+    title = article.digest_title or article.article.title
+    return f"{finished:%Y-%m-%d}-{slug(title, 'deep-dive')}.md"
 
 
 def slug(title: str, fallback: str) -> str:

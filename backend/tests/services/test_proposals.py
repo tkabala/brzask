@@ -11,6 +11,7 @@ from brzask.services import proposals
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 from brzask.services.interests import add_interest, edit_interest
 from brzask.services.pause import pause, paused_until, resume
+from brzask.services.profiles import default_profile
 from brzask.services.rollback import rollback_change
 from brzask.services.sources import add_source, change_status, rename_source, set_note
 from tests.factories import Factories
@@ -104,10 +105,16 @@ def test_proposing_interests_changes_nothing(session: Session, make: Factories) 
     interest = make.interest("Rust", notes="")
 
     added = proposed(
-        session, lambda: add_interest(session, "Go", actor=AGENT, keywords=["go"], notes="n")
+        session,
+        lambda: add_interest(
+            session, default_profile(session).id, "Go", actor=AGENT, keywords=["go"], notes="n"
+        ),
     )
     edited = proposed(
-        session, lambda: edit_interest(session, str(interest.id), actor=AGENT, notes="no hype")
+        session,
+        lambda: edit_interest(
+            session, default_profile(session).id, str(interest.id), actor=AGENT, notes="no hype"
+        ),
     )
 
     session.refresh(interest)
@@ -230,10 +237,16 @@ def test_approving_an_addition_adds_the_source(session: Session) -> None:
 def test_approving_interest_changes(session: Session, make: Factories) -> None:
     interest = make.interest("Rust", notes="")
     added = proposed(
-        session, lambda: add_interest(session, "Go", actor=AGENT, keywords=["go"], notes="n")
+        session,
+        lambda: add_interest(
+            session, default_profile(session).id, "Go", actor=AGENT, keywords=["go"], notes="n"
+        ),
     )
     edited = proposed(
-        session, lambda: edit_interest(session, str(interest.id), actor=AGENT, notes="no hype")
+        session,
+        lambda: edit_interest(
+            session, default_profile(session).id, str(interest.id), actor=AGENT, notes="no hype"
+        ),
     )
 
     proposals.approve(session, added.id, LATER)
@@ -322,9 +335,14 @@ def test_approving_after_a_field_changed(
 def test_approving_an_interest_edit_after_it_changed(session: Session, make: Factories) -> None:
     interest = make.interest("Rust", notes="")
     change = proposed(
-        session, lambda: edit_interest(session, str(interest.id), actor=AGENT, notes="agent")
+        session,
+        lambda: edit_interest(
+            session, default_profile(session).id, str(interest.id), actor=AGENT, notes="agent"
+        ),
     )
-    edit_interest(session, str(interest.id), actor="user", notes="mine")
+    edit_interest(
+        session, default_profile(session).id, str(interest.id), actor="user", notes="mine"
+    )
 
     with pytest.raises(ConflictError, match="out of date: notes is now 'mine'"):
         proposals.approve(session, change.id, LATER)
@@ -384,7 +402,9 @@ def test_approving_an_addition_whose_url_was_taken(session: Session, make: Facto
 
 
 def test_approving_an_interest_whose_topic_was_taken(session: Session, make: Factories) -> None:
-    change = proposed(session, lambda: add_interest(session, "Go", actor=AGENT))
+    change = proposed(
+        session, lambda: add_interest(session, default_profile(session).id, "Go", actor=AGENT)
+    )
     make.interest("go")
 
     with pytest.raises(ConflictError, match="already exists"):
@@ -487,12 +507,17 @@ def test_entity_label(session: Session, make: Factories) -> None:
     interest = make.interest("Rust")
     renamed = proposed(session, lambda: rename_source(session, source, "Better", actor=AGENT))
     edited = proposed(
-        session, lambda: edit_interest(session, str(interest.id), actor=AGENT, notes="x")
+        session,
+        lambda: edit_interest(
+            session, default_profile(session).id, str(interest.id), actor=AGENT, notes="x"
+        ),
     )
     added = proposed(
         session, lambda: add_source(session, "https://a.example/feed", actor=AGENT, name="A")
     )
-    new_interest = proposed(session, lambda: add_interest(session, "Go", actor=AGENT))
+    new_interest = proposed(
+        session, lambda: add_interest(session, default_profile(session).id, "Go", actor=AGENT)
+    )
     paused = proposed(session, lambda: pause(session, FUTURE, NOW, actor=AGENT))
 
     assert [

@@ -30,7 +30,7 @@ from typing import Any
 from brzask.clients.judge import Judge, JudgeError, Noul
 from brzask.clients.usage import UsageMeter
 from brzask.log import get_logger
-from brzask.repositories import ArticleRepository
+from brzask.repositories import ProfileArticleRepository
 from brzask.services.digest.pool import Candidate
 from brzask.services.runs import RunContext
 from brzask.urls import host_of
@@ -355,7 +355,7 @@ def deduplicate_candidates(
             default_model=DEFAULT_MODEL,
         )
     with context.sessions.begin() as session:
-        shown = ArticleRepository(session).shown_embeddings(
+        shown = ProfileArticleRepository(session, context.profile_id).shown_embeddings(
             context.started_at - CROSS_DAY_WINDOW, model, before=context.started_at
         )
     method = "threshold"

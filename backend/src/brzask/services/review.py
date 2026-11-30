@@ -89,7 +89,7 @@ def review_sources(context: RunContext) -> None:
     now = context.started_at
     with context.sessions.begin() as session:
         repository = SourceRepository(session)
-        stats = repository.stats(now - STATS_WINDOW)
+        stats = repository.stats(now - STATS_WINDOW, profile_id=context.profile_id)
         verdicts = [
             (source, evaluate(source, stats.get(source.id), now))
             for source in repository.find(SourceStatus.ACTIVE)

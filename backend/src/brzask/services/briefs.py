@@ -195,8 +195,10 @@ def write_missing(context: RunContext, llm: ChatModel, language: Language, day: 
     context.stats["briefs"] = stats
     with context.stage("briefs"):
         with context.sessions.begin() as session:
-            missing = BriefRepository(session).missing(since=day - timedelta(days=1), until=day)
-            interests = interest_context(session)
+            missing = BriefRepository(session).missing(
+                since=day - timedelta(days=1), until=day, profile_id=context.profile_id
+            )
+            interests = interest_context(session, context.profile_id)
         for article, content in missing:
             if len(content.text.strip()) < MIN_CHARS:
                 stats["skipped"] += 1

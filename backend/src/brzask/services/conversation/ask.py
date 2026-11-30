@@ -105,7 +105,12 @@ def refusal(
 
 
 def ask(
-    sessions: sessionmaker[Session], clients: Clients, article_id: int, text: str, now: datetime
+    sessions: sessionmaker[Session],
+    clients: Clients,
+    profile_id: int,
+    article_id: int,
+    text: str,
+    now: datetime,
 ) -> tuple[int, int]:
     """Store the question, answer it, and return the ids of both rows.
 
@@ -115,7 +120,7 @@ def ask(
     """
     started = clients.clock()
     with sessions.begin() as session:
-        article = get_article(session, article_id)
+        article = get_article(session, profile_id, article_id)
         if ContentRepository(session).get(article_id) is None:
             raise NoContentError(NO_CONTENT)
         reason = refusal(
@@ -123,15 +128,15 @@ def ask(
         )
         if reason is not None:
             raise BudgetReachedError(reason)
-        repository = ConversationRepository(session)
+        repository = ConversationRepository(session, profile_id)
         conversation = repository.get_or_create(article_id)
         article_source = NewSource(
-            article.link,
-            article.digest_title or article.title,
+            article.article.link,
+            article.digest_title or article.article.title,
             ConversationSourceOrigin.ARTICLE,
-            article.id,
+            article_id,
         )
-        dives = list(reversed(DeepDiveRepository(session).for_article(article_id)))
+        dives = list(reversed(DeepDiveRepository(session, profile_id).for_article(article_id)))
         repository.add_sources(conversation.id, [article_source, *context.dive_sources(dives)])
         try:
             question, answer = repository.add_question(conversation.id, text.strip(), now)
@@ -143,12 +148,16 @@ def ask(
 
 
 def answer_again(
-    sessions: sessionmaker[Session], clients: Clients, message_id: int, now: datetime
+    sessions: sessionmaker[Session],
+    clients: Clients,
+    profile_id: int,
+    message_id: int,
+    now: datetime,
 ) -> None:
     """Answer a failed latest answer again, in the same row."""
     started = clients.clock()
     with sessions.begin() as session:
-        repository = ConversationRepository(session)
+        repository = ConversationRepository(session, profile_id)
         message = repository.message(message_id)
         if message is None or message.role is not MessageRole.ASSISTANT:
             raise NotFoundError(f"no answer {message_id}")
@@ -199,11 +208,13 @@ def material(
         article,
         content,
         BriefRepository(session).get(article.id),
-        list(reversed(DeepDiveRepository(session).for_article(article.id))),
+        list(
+            reversed(DeepDiveRepository(session, conversation.profile_id).for_article(article.id))
+        ),
         sources,
         earlier,
         question or "",
-        interest_context(session),
+        interest_context(session, conversation.profile_id),
         language,
         fresh,
     )

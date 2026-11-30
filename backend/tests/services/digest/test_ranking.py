@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from brzask.clients.llm import Completion, InvalidJSONError
 from brzask.clients.usage import CallUsage, UsageMeter
-from brzask.db.models import Article
+from brzask.db.models import ProfileArticle
 from brzask.repositories.articles import OpenedArticle
 from brzask.services.digest.pool import Candidate
 from brzask.services.digest.ranking import (
@@ -21,6 +21,7 @@ from brzask.services.digest.ranking import (
     ranking_prompt,
     select_top,
 )
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 from tests.services.digest.fakes import NOW, FakeJudge, context
 
@@ -237,7 +238,12 @@ def test_rank_candidates_stores_the_ranks_of_the_top(
     assert titles(top[:2]) == ["Article 3", "Article 1"]
     assert len(top) == MIN_CANDIDATES
     session.expire_all()
-    ranks = {c.article_id: session.get_one(Article, c.article_id).rank for c in pool}
+    ranks = {
+        c.article_id: session.get_one(
+            ProfileArticle, (default_profile(session).id, c.article_id)
+        ).rank
+        for c in pool
+    }
     assert ranks[pool[2].article_id] == 1
     assert ranks[pool[0].article_id] == 2
     assert sum(rank is not None for rank in ranks.values()) == MIN_CANDIDATES
@@ -278,7 +284,10 @@ def test_a_dry_run_stores_no_ranks(
 
     assert titles(top) == ["Article 3", "Article 1", "Article 2"]
     session.expire_all()
-    assert all(session.get_one(Article, c.article_id).rank is None for c in pool[:2])
+    assert all(
+        session.get_one(ProfileArticle, (default_profile(session).id, c.article_id)).rank is None
+        for c in pool[:2]
+    )
 
 
 def test_an_answer_that_is_not_json_falls_back_to_pool_order(

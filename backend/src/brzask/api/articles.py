@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 
 from brzask.api import problems
 from brzask.api.auth import Auth, AuthConfig
-from brzask.api.deps import DbSession, Id
-from brzask.db.models import Article, ArticleState, BriefBasis
+from brzask.api.deps import CurrentProfile, DbSession, Id
+from brzask.db.models import ArticleState, BriefBasis, ProfileArticle
 from brzask.repositories import ConversationRepository
 from brzask.services import digests, opens
 
@@ -45,27 +45,29 @@ class ArticleOut(BaseModel):
     brief_opened_at: datetime | None = Field(description="First view of the brief.")
 
     @classmethod
-    def of(cls, article: Article, links: Auth, has_brief: bool) -> "ArticleOut":
+    def of(cls, reader: ProfileArticle, links: Auth, has_brief: bool) -> "ArticleOut":
+        """`reader`: the article as the profile sees it."""
+        article = reader.article
         source = article.source
         return cls(
             id=article.id,
             link=article.link,
             open_url=links.open_url(article.id),
-            title=article.digest_title or article.title,
+            title=reader.digest_title or article.title,
             original_title=article.title,
-            summary=article.summary,
-            why_it_matters=article.why_it_matters,
-            topic=article.topic,
+            summary=reader.summary,
+            why_it_matters=reader.why_it_matters,
+            topic=reader.topic,
             source=SourceRef(id=source.id, name=source.name) if source else None,
-            state=article.state,
+            state=reader.state,
             published_at=article.published_at,
             first_seen_at=article.first_seen_at,
-            digest_date=article.digest_date,
-            position=article.digest_position,
-            shown_at=article.shown_at,
-            opened_at=article.opened_at,
+            digest_date=reader.digest_date,
+            position=reader.digest_position,
+            shown_at=reader.shown_at,
+            opened_at=reader.opened_at,
             has_brief=has_brief,
-            brief_opened_at=article.brief_opened_at,
+            brief_opened_at=reader.brief_opened_at,
         )
 
 
@@ -114,9 +116,11 @@ class RankingOut(BaseModel):
     summary="Get an article",
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def get_article(session: DbSession, config: AuthConfig, article_id: Id) -> ArticleOut:
-    article = digests.get_article(session, article_id)
-    return ArticleOut.of(article, config, article.id in digests.briefed(session, [article]))
+def get_article(
+    session: DbSession, profile: CurrentProfile, config: AuthConfig, article_id: Id
+) -> ArticleOut:
+    article = digests.get_article(session, profile.id, article_id)
+    return ArticleOut.of(article, config, article_id in digests.briefed(session, [article]))
 
 
 @router.get(
@@ -124,9 +128,11 @@ def get_article(session: DbSession, config: AuthConfig, article_id: Id) -> Artic
     summary="Get an article's brief",
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def get_brief(session: DbSession, config: AuthConfig, article_id: Id) -> BriefOut:
+def get_brief(
+    session: DbSession, profile: CurrentProfile, config: AuthConfig, article_id: Id
+) -> BriefOut:
     """404 when the article is unknown or has no brief (yet)."""
-    article, brief = digests.get_brief(session, article_id)
+    article, brief = digests.get_brief(session, profile.id, article_id)
     return BriefOut(
         article=ArticleOut.of(article, config, has_brief=True),
         gist=brief.gist,
@@ -136,14 +142,14 @@ def get_brief(session: DbSession, config: AuthConfig, article_id: Id) -> BriefOu
             ChapterOut(
                 start=chapter["start"],
                 title=chapter["title"],
-                open_url=config.open_url(article.id, chapter["start"]),
+                open_url=config.open_url(article_id, chapter["start"]),
             )
             for chapter in brief.chapters
         ],
         basis=brief.basis,
-        conversation_questions=ConversationRepository(session)
-        .question_counts([article.id])
-        .get(article.id, 0),
+        conversation_questions=ConversationRepository(session, profile.id)
+        .question_counts([article_id])
+        .get(article_id, 0),
     )
 
 
@@ -153,12 +159,12 @@ def get_brief(session: DbSession, config: AuthConfig, article_id: Id) -> BriefOu
     status_code=status.HTTP_204_NO_CONTENT,
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def record_brief_open(session: DbSession, article_id: Id) -> None:
+def record_brief_open(session: DbSession, profile: CurrentProfile, article_id: Id) -> None:
     """Keeps the first view only, a preference signal like opening the original.
 
     404, recording nothing, when the article is unknown or has no brief.
     """
-    opens.open_brief(session, article_id, datetime.now(UTC))
+    opens.open_brief(session, profile.id, article_id, datetime.now(UTC))
 
 
 @router.get(
@@ -166,11 +172,11 @@ def record_brief_open(session: DbSession, article_id: Id) -> None:
     summary="Why an article was ranked where it was",
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def get_article_ranking(session: DbSession, article_id: Id) -> RankingOut:
-    explained = digests.explain_ranking(session, article_id)
+def get_article_ranking(session: DbSession, profile: CurrentProfile, article_id: Id) -> RankingOut:
+    explained = digests.explain_ranking(session, profile.id, article_id)
     article = explained.article
     return RankingOut(
-        article_id=article.id,
+        article_id=article.article_id,
         position=article.digest_position,
         topic=article.topic,
         why_it_matters=article.why_it_matters,

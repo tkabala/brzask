@@ -7,52 +7,60 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from brzask.db.models import Article, ArticleBrief, Run
-from brzask.repositories import ArticleRepository, BriefRepository, RunRepository
+from brzask.db.models import ArticleBrief, ProfileArticle, Run
+from brzask.repositories import BriefRepository, ProfileArticleRepository, RunRepository
 from brzask.repositories.articles import DigestDay
 from brzask.services.errors import NotFoundError
 
 
-def digest_for(session: Session, day: date) -> Sequence[Article]:
-    """The articles of `day`'s digest in order; empty when there is none."""
-    return ArticleRepository(session).digest(day)
+def digest_for(session: Session, profile_id: int, day: date) -> Sequence[ProfileArticle]:
+    """The articles of the profile's digest of `day` in order; empty when there is none."""
+    return ProfileArticleRepository(session, profile_id).digest(day)
 
 
-def digest_days(session: Session, limit: int, before: date | None = None) -> list[DigestDay]:
+def digest_days(
+    session: Session, profile_id: int, limit: int, before: date | None = None
+) -> list[DigestDay]:
     """Days with a digest, newest first, `limit` at a time; `before` is the last day seen."""
-    return ArticleRepository(session).digest_days(limit, before)
+    return ProfileArticleRepository(session, profile_id).digest_days(limit, before)
 
 
 @dataclass(frozen=True, slots=True)
 class DigestOfDay:
     day: date
-    articles: Sequence[Article]  # in digest order, sources loaded
+    articles: Sequence[ProfileArticle]  # in digest order, articles and sources loaded
 
 
-def recent_digests(session: Session, days: int) -> list[DigestOfDay]:
-    """The newest `days` days with a digest, newest first."""
-    return [DigestOfDay(d.day, digest_for(session, d.day)) for d in digest_days(session, days)]
+def recent_digests(session: Session, profile_id: int, days: int) -> list[DigestOfDay]:
+    """The profile's newest `days` days with a digest, newest first."""
+    return [
+        DigestOfDay(d.day, digest_for(session, profile_id, d.day))
+        for d in digest_days(session, profile_id, days)
+    ]
 
 
-def get_article(session: Session, article_id: int) -> Article:
-    article = ArticleRepository(session).get(article_id)
+def get_article(session: Session, profile_id: int, article_id: int) -> ProfileArticle:
+    """The article as the profile sees it; NotFoundError when it is not in the profile."""
+    article = ProfileArticleRepository(session, profile_id).get(article_id)
     if article is None:
         raise NotFoundError(f"no article {article_id}")
     return article
 
 
-def get_brief(session: Session, article_id: int) -> tuple[Article, ArticleBrief]:
+def get_brief(
+    session: Session, profile_id: int, article_id: int
+) -> tuple[ProfileArticle, ArticleBrief]:
     """An article with its brief; NotFoundError when either is missing."""
-    article = get_article(session, article_id)
+    article = get_article(session, profile_id, article_id)
     brief = BriefRepository(session).get(article_id)
     if brief is None:
         raise NotFoundError(f"article {article_id} has no brief")
     return article, brief
 
 
-def briefed(session: Session, articles: Iterable[Article]) -> set[int]:
-    """IDs of those of `articles` that have a brief."""
-    return BriefRepository(session).ids_with_brief(article.id for article in articles)
+def briefed(session: Session, articles: Iterable[ProfileArticle]) -> set[int]:
+    """Article IDs of those of `articles` that have a brief."""
+    return BriefRepository(session).ids_with_brief(article.article_id for article in articles)
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +71,7 @@ class RankingExplanation:
     they are None when that run is unknown or did not record them.
     """
 
-    article: Article
+    article: ProfileArticle
     run: Run | None
     pool: int | None  # candidates the run considered
     ranked: int | None  # candidates the ranking put in order
@@ -73,8 +81,8 @@ class RankingExplanation:
     deduplication_method: str | None
 
 
-def explain_ranking(session: Session, article_id: int) -> RankingExplanation:
-    article = get_article(session, article_id)
+def explain_ranking(session: Session, profile_id: int, article_id: int) -> RankingExplanation:
+    article = get_article(session, profile_id, article_id)
     run = (
         RunRepository(session).digest_started_at(article.shown_at)
         if article.shown_at is not None

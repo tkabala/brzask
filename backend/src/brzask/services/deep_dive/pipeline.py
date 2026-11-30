@@ -16,7 +16,12 @@ from brzask.clients.web_search import WebSearch, build_web_search
 from brzask.config import get_settings
 from brzask.config.settings import BudgetSettings
 from brzask.prompts import Language
-from brzask.repositories import BriefRepository, ContentRepository, DeepDiveRepository
+from brzask.repositories import (
+    BriefRepository,
+    ContentRepository,
+    DeepDiveRepository,
+    ProfileArticleRepository,
+)
 from brzask.services.budget import check_budget
 from brzask.services.deep_dive.gather import (
     Source,
@@ -84,12 +89,15 @@ def _write(context: RunContext, clients: DeepDiveClients, dive_id: int) -> None:
     with context.sessions() as session:
         dive = DeepDiveRepository(session).get(dive_id)
         assert dive is not None  # noqa: S101  (checked by the caller)
-        article, focus = dive.article, dive.focus
+        article, focus, profile_id = dive.article, dive.focus, dive.profile_id
+        reader = ProfileArticleRepository(session, profile_id).get(article.id)
+        if reader is None:
+            raise ServiceError("the article is no longer in the profile")
         content = ContentRepository(session).get(article.id)
         if content is None:
             raise ServiceError("the article has no stored text to go deeper from")
         brief = BriefRepository(session).get(article.id)
-        interests = interest_context(session)
+        interests = interest_context(session, profile_id)
 
     with context.stage("plan"):
         queries = plan_queries(
@@ -108,16 +116,18 @@ def _write(context: RunContext, clients: DeepDiveClients, dive_id: int) -> None:
             else ([], False)
         )
         with context.sessions() as session:
-            archive = archive_candidates(session, clients.embedder, queries.archive, article.id)
+            archive = archive_candidates(
+                session, profile_id, clients.embedder, queries.archive, article.id
+            )
             contents = {
-                item.id: stored.text
+                item.article_id: stored.text
                 for item in archive
-                if (stored := ContentRepository(session).get(item.id)) is not None
+                if (stored := ContentRepository(session).get(item.article_id)) is not None
             }
     stats["web_results"] = len(web)
 
     with context.stage("read"):
-        sources = read_sources(article, content, archive, contents, web, clients.extractor)
+        sources = read_sources(reader, content, archive, contents, web, clients.extractor)
     stats["archive_sources"] = sum(s.origin == "archive" for s in sources)
     stats["web_pages_read"] = sum(s.origin == "web" for s in sources)
     stats["sources"] = len(sources)

@@ -321,7 +321,7 @@ def discover_sources(
     now = context.started_at
     with context.sessions.begin() as session:
         state = check_budget(session, now, budget, timezone) if budget is not None else None
-        interests = interest_context(session)
+        interests = interest_context(session, context.profile_id)
         sources = SourceRepository(session).find()
         known_urls = {feed_key(source.url) for source in sources}
         known_sites = known_hosts([s.url for s in sources] + [s.site_url for s in sources])

@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from brzask.clients.judge import JudgeError, ScoreAnswer
-from brzask.db.models import Article
+from brzask.db.models import ProfileArticle
 from brzask.services.digest.ranking import rank_candidates
 from brzask.services.digest.scoring import (
     DIMENSIONS,
@@ -16,6 +16,7 @@ from brzask.services.digest.scoring import (
     judge_state,
     score_candidates,
 )
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 from tests.services.digest.fakes import NOW, FakeJudge, context
 from tests.services.digest.test_ranking import FakeModel, candidate, stored_pool, titles
@@ -139,7 +140,9 @@ def test_rank_candidates_with_a_judge_orders_by_composite(
     }
     assert run.usage.summary()["by_purpose"]["ranking"]["calls"] == 11
     session.expire_all()
-    assert session.get_one(Article, pool[4].article_id).rank == 1
+    assert (
+        session.get_one(ProfileArticle, (default_profile(session).id, pool[4].article_id)).rank == 1
+    )
 
 
 def test_weights_change_the_order_without_asking_differently(

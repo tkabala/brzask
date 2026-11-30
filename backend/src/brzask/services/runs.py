@@ -34,6 +34,7 @@ from brzask.log import get_logger, logged_run
 from brzask.repositories import RunRepository
 from brzask.services.errors import NotFoundError, ServiceError
 from brzask.services.notify import Notifier, message_after_run, notifier_from_settings
+from brzask.services.profiles import default_profile
 from brzask.services.run_metrics import RunInstruments
 from brzask.telemetry import tracer
 
@@ -56,6 +57,7 @@ class RunContext:
     kind: RunKind
     started_at: datetime
     sessions: sessionmaker[Session]
+    profile_id: int  # the profile the run reads and writes
     dry_run: bool = False  # compute everything, write nothing but the run row
     force: bool = False  # run even when paused or already done today
     stats: dict[str, Any] = field(default_factory=dict)
@@ -175,11 +177,14 @@ def run_pipeline(
         },
     )
     with logged_run(kind.value, str(run_id)), span, lock as acquired:
+        with sessions() as session:
+            profile_id = default_profile(session).id
         context = RunContext(
             run_id=run_id,
             kind=kind,
             started_at=datetime.now(UTC),
             sessions=sessions,
+            profile_id=profile_id,
             dry_run=dry_run,
             force=force,
             instruments=instruments,

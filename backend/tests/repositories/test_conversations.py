@@ -19,6 +19,7 @@ from brzask.repositories.conversations import (
     NewSource,
     NotLatestAnswerError,
 )
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 
 AT = datetime(2026, 11, 24, 9, 0, tzinfo=UTC)
@@ -28,7 +29,7 @@ USAGE = {"calls": 1, "cost_usd": 0.001, "cost_usd_known": 0.001, "unpriced_calls
 
 def asked(session: Session, make: Factories) -> tuple[ConversationRepository, int, int]:
     """A conversation with one question whose answer is being written."""
-    repository = ConversationRepository(session)
+    repository = ConversationRepository(session, default_profile(session).id)
     conversation = repository.get_or_create(make.article().id)
     _, answer = repository.add_question(conversation.id, "Why?", AT)
     return repository, conversation.id, answer.id
@@ -38,7 +39,7 @@ def test_get_or_create_makes_one_conversation_per_article(
     session: Session, make: Factories
 ) -> None:
     article = make.article()
-    repository = ConversationRepository(session)
+    repository = ConversationRepository(session, default_profile(session).id)
     assert repository.for_article(article.id) is None
     first = repository.get_or_create(article.id)
     assert repository.get_or_create(article.id).id == first.id
@@ -183,7 +184,7 @@ def test_keep_with_note_keeps_an_answer_done_and_fails_an_empty_one(
 
 
 def test_add_sources_numbers_are_stable(session: Session, make: Factories) -> None:
-    repository = ConversationRepository(session)
+    repository = ConversationRepository(session, default_profile(session).id)
     conversation = repository.get_or_create(make.article().id)
     web = ConversationSourceOrigin.WEB
     added = repository.add_sources(
@@ -212,7 +213,7 @@ def test_add_sources_numbers_are_stable(session: Session, make: Factories) -> No
 
 
 def test_add_sources_returns_what_changed(session: Session, make: Factories) -> None:
-    repository = ConversationRepository(session)
+    repository = ConversationRepository(session, default_profile(session).id)
     conversation = repository.get_or_create(make.article().id)
     web = ConversationSourceOrigin.WEB
     repository.add_sources(conversation.id, [NewSource("https://a.example/", "A", web)])
@@ -229,7 +230,7 @@ def test_add_sources_returns_what_changed(session: Session, make: Factories) -> 
 
 def test_settle_interrupted(session: Session, make: Factories) -> None:
     repository, _, answering = asked(session, make)
-    other = ConversationRepository(session)
+    other = ConversationRepository(session, default_profile(session).id)
     conversation = other.get_or_create(make.article().id)
     _, searched = other.add_question(conversation.id, "What?", AT)
     other.finish(

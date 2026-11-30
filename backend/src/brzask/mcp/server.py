@@ -33,6 +33,7 @@ from brzask.api.problems import problem_response
 from brzask.db.models import TokenScope, UserRole
 from brzask.mcp.runs import BackgroundRuns
 from brzask.services import tokens
+from brzask.services.profiles import default_profile
 from brzask.services.replay import replay_pipeline
 from brzask.services.runs import Pipeline
 
@@ -60,6 +61,7 @@ ANYONE = "local"  # the identity when AUTH_MODE=none
 class AgentIdentity:
     name: str  # the token's name
     scope: TokenScope
+    profile_id: int | None = None  # the token's profile; None: the default one (AUTH_MODE=none)
 
     @property
     def can_write(self) -> bool:
@@ -93,6 +95,12 @@ def current_identity() -> AgentIdentity:
     if identity is None:
         raise RuntimeError("no MCP request is being served")
     return identity
+
+
+def current_profile_id(session: Session) -> int:
+    """The profile the tools read and change: the token's."""
+    profile_id = current_identity().profile_id
+    return profile_id if profile_id is not None else default_profile(session).id
 
 
 def require_change() -> AgentIdentity:
@@ -181,7 +189,7 @@ class McpEndpoint:
                 or token.user.role is not UserRole.ADMIN
             ):
                 return None
-            return AgentIdentity(token.name, token.scope)
+            return AgentIdentity(token.name, token.scope, token.profile_id)
 
 
 def _bearer(authorization: str) -> str | None:

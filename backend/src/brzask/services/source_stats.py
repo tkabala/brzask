@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from brzask.db.models import SourceOrigin, SourceStatus
 from brzask.repositories import SourceRepository
 from brzask.repositories.sources import SourceRecord
+from brzask.services.profiles import default_profile
 
 AGE = timedelta(days=30)
 # Statuses a source can only reach after being enabled; pending and rejected
@@ -74,4 +75,4 @@ def survival(
 
 
 def source_survival(session: Session, now: datetime, age: timedelta = AGE) -> list[Survival]:
-    return survival(SourceRepository(session).records(), now, age)
+    return survival(SourceRepository(session).records(default_profile(session).id), now, age)

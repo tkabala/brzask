@@ -22,7 +22,7 @@ from brzask.clients.http import AddressNotAllowedError
 from brzask.config import get_settings
 from brzask.db.models import Article, SourceOrigin, SourceStatus
 from brzask.log import get_logger
-from brzask.repositories import ArticleRepository, SourceRepository
+from brzask.repositories import ProfileArticleRepository, SourceRepository
 from brzask.services.runs import RunContext
 from brzask.services.sources import propose_source
 from brzask.urls import host_matches, host_of
@@ -120,7 +120,10 @@ def propose_visited(context: RunContext, finder: FindsFeeds) -> None:
     with context.sessions.begin() as session:
         sources = SourceRepository(session).find()
         sites = known_sites([s.url for s in sources] + [s.site_url for s in sources])
-        opened = ArticleRepository(session).opened_since(since)
+        opened = [
+            row.article
+            for row in ProfileArticleRepository(session, context.profile_id).opened_since(since)
+        ]
         candidates = new_hosts(opened, sites)
 
     proposed: list[dict[str, str]] = []

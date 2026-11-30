@@ -11,9 +11,10 @@ from pydantic import BaseModel, BeforeValidator, Field
 from brzask.api import problems
 from brzask.api.articles import ArticleOut
 from brzask.api.auth import Auth, AuthConfig
-from brzask.api.deps import DbSession
+from brzask.api.deps import CurrentProfile, DbSession
 from brzask.api.pagination import DEFAULT_LIMIT, CursorParam, Limit, Page, decode_cursor, page
 from brzask.config import get_settings
+from brzask.db.models import Profile
 from brzask.repositories.articles import DigestDay
 from brzask.services import digests
 
@@ -43,11 +44,11 @@ class DigestDayOut(BaseModel):
     )
 
 
-def _digest(session: DbSession, links: Auth, day: date) -> DigestOut:
-    articles = digests.digest_for(session, day)
+def _digest(session: DbSession, profile: Profile, links: Auth, day: date) -> DigestOut:
+    articles = digests.digest_for(session, profile.id, day)
     briefed = digests.briefed(session, articles)
     return DigestOut(
-        date=day, articles=[ArticleOut.of(a, links, a.id in briefed) for a in articles]
+        date=day, articles=[ArticleOut.of(a, links, a.article_id in briefed) for a in articles]
     )
 
 
@@ -66,11 +67,16 @@ def _day_key(day: DigestDay) -> list[str]:
     responses=problems.responses(HTTPStatus.BAD_REQUEST),
 )
 def list_digests(
-    session: DbSession, limit: Limit = DEFAULT_LIMIT, cursor: CursorParam = None
+    session: DbSession,
+    profile: CurrentProfile,
+    limit: Limit = DEFAULT_LIMIT,
+    cursor: CursorParam = None,
 ) -> Page[DigestDayOut]:
     """Newest first, with how many articles each day had and how many were opened."""
     before = decode_cursor(cursor, _parse_day)
-    items, next_cursor = page(digests.digest_days(session, limit + 1, before), limit, _day_key)
+    items, next_cursor = page(
+        digests.digest_days(session, profile.id, limit + 1, before), limit, _day_key
+    )
     return Page(
         items=[DigestDayOut(date=d.day, articles=d.articles, opened=d.opened) for d in items],
         next_cursor=next_cursor,
@@ -78,13 +84,15 @@ def list_digests(
 
 
 @router.get("/today", summary="Today's digest")
-def get_today_digest(session: DbSession, config: AuthConfig) -> DigestOut:
+def get_today_digest(session: DbSession, profile: CurrentProfile, config: AuthConfig) -> DigestOut:
     """Today in the configured time zone (TZ); empty until the digest has run."""
     today = datetime.now(UTC).astimezone(get_settings().scheduler.timezone).date()
-    return _digest(session, config, today)
+    return _digest(session, profile, config, today)
 
 
 @router.get("/{day}", summary="A day's digest")
-def get_digest(session: DbSession, config: AuthConfig, day: Day) -> DigestOut:
+def get_digest(
+    session: DbSession, profile: CurrentProfile, config: AuthConfig, day: Day
+) -> DigestOut:
     """Empty when that day had no digest."""
-    return _digest(session, config, day)
+    return _digest(session, profile, config, day)

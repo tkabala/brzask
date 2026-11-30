@@ -11,9 +11,12 @@ from brzask.db.models import (
     MessageStatus,
 )
 from brzask.services.conversation.markdown import filename, render_conversation
+from tests.factories import viewed
 
 AT = datetime(2026, 11, 24, 9, 0, tzinfo=UTC)
-ARTICLE = Article(id=1, title="Postgres 18 (async I/O)", link="https://pg.example/18?utm_source=x")
+ARTICLE = viewed(
+    Article(id=1, title="Postgres 18 (async I/O)", link="https://pg.example/18?utm_source=x")
+)
 
 
 def question(text: str, at: datetime = AT) -> ConversationMessage:

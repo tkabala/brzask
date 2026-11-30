@@ -46,9 +46,12 @@ FORMAT_VERSION = 1
 TABLES: tuple[Table, ...] = tuple(
     Base.metadata.tables[name]
     for name in (
+        "users",
+        "profiles",
         "sources",
         "interests",
         "articles",
+        "profile_articles",
         "article_embeddings",
         "article_contents",
         "article_briefs",
@@ -59,10 +62,47 @@ TABLES: tuple[Table, ...] = tuple(
         "conversation_sources",
         "settings",
         "change_log",
-        "users",
         "api_tokens",
     )
 )
+# The first revision with profiles. Older archives keep each reader's article
+# state on the article rows, name no profile, and list users after the change log.
+PROFILES_REVISION = "ef8ab28d56f3"
+_LEGACY_ORDER = (
+    "sources",
+    "interests",
+    "articles",
+    "article_embeddings",
+    "article_contents",
+    "article_briefs",
+    "runs",
+    "deep_dives",
+    "conversations",
+    "conversation_messages",
+    "conversation_sources",
+    "settings",
+    "change_log",
+    "users",
+    "api_tokens",
+)
+# Article columns that older archives carry and `profile_articles` holds now.
+_READER_COLUMNS = (
+    "state",
+    "rank",
+    "shown_at",
+    "opened_at",
+    "brief_opened_at",
+    "digest_date",
+    "digest_position",
+    "digest_title",
+    "summary",
+    "why_it_matters",
+    "topic",
+)
+_OWNED_BY_PROFILE = frozenset({"interests", "deep_dives", "conversations"})
+# Stands in for the archive's first admin until its users are read: an ID that
+# identity columns never hand out.
+_PLACEHOLDER_USER = 0
 # Login sessions last days and only sign a browser in; after a restore everyone
 # signs in again instead of an archive carrying them around.
 EXCLUDED = frozenset({"login_sessions"})
@@ -209,16 +249,21 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
         raise ArchiveError(
             f"the archive comes from a newer brzask (schema revision {revision}); upgrade first"
         )
-    # A new install has its first admin already; the archive's users replace it.
+    # A new install has its first admin and their profile already; the
+    # archive's users replace them.
     filled = [
         t.name
         for t in TABLES
-        if t.name != "users" and session.scalar(select(exists().select_from(t)))
+        if t.name not in ("users", "profiles") and session.scalar(select(exists().select_from(t)))
     ]
     if filled:
         raise ArchiveError(f"the database is not empty: {', '.join(filled)}")
 
     by_name = {t.name: t for t in TABLES}
+    legacy = (
+        _Legacy(session) if not migrations.is_at_or_after(revision, PROFILES_REVISION) else None
+    )
+    order = [by_name[name] for name in _LEGACY_ORDER] if legacy else list(TABLES)
     position = 0
     counts: Counts = dict.fromkeys(by_name, 0)
     batch: list[dict[str, Any]] = []
@@ -227,6 +272,8 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
     def flush() -> None:
         if batch_table is not None and batch:
             session.execute(insert(batch_table), batch)
+        if legacy is not None and batch_table is not None and batch_table.name == "articles":
+            legacy.flush()  # after their articles
         batch.clear()
 
     try:
@@ -239,20 +286,29 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
                 break
             name = line.get("table")
             table = by_name.get(name) if isinstance(name, str) else None
-            if table is None or not isinstance(line.get("row"), dict):
+            if table is None or table not in order or not isinstance(line.get("row"), dict):
                 raise ArchiveError(f"line {number}: unknown table {name!r}")
-            if TABLES.index(table) < position:
+            if order.index(table) < position:
                 raise ArchiveError(f"line {number}: rows of {table.name} out of order")
-            position = TABLES.index(table)
+            position = order.index(table)
+            raw = dict(line["row"])
+            reader = (
+                {key: raw.pop(key) for key in _READER_COLUMNS if key in raw}
+                if legacy is not None and table.name == "articles"
+                else None
+            )
             try:
-                row = decode_row(table, line["row"])
+                row = decode_row(table, raw)
+                if reader is not None:
+                    reader = decode_row(by_name["profile_articles"], reader)
             except ArchiveError as error:
                 raise ArchiveError(f"line {number}: {error}") from error
-            if table.name == "users" and not counts["users"]:
+            if legacy is not None:
+                if table.name == "api_tokens" and not legacy.adopted:
+                    flush()
+                legacy.fill(table.name, row, reader)
+            elif table.name == "users" and not counts["users"]:
                 session.execute(delete(table))
-            if table.name == "api_tokens" and "user_id" not in row:
-                # An archive from before users: its tokens belong to the first admin.
-                row["user_id"] = _first_admin(session)
             # One INSERT takes rows with the same columns; an older archive
             # may leave columns out.
             if table is not batch_table or (batch and batch[0].keys() != row.keys()):
@@ -266,6 +322,10 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
             raise ArchiveError("the archive ends without its trailer: the file is incomplete")
         for number, _ in lines:
             raise ArchiveError(f"line {number}: data after the trailer")
+        if legacy is not None:
+            legacy.adopt()
+            counts["profiles"] += legacy.profiles
+            counts["profile_articles"] += legacy.readers
         session.flush()
     except DBAPIError as error:
         # The database's own reason, without the statement and its parameters.
@@ -274,19 +334,102 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
     return counts
 
 
-def _first_admin(session: Session) -> int:
-    """The ID of the first admin, created as `owner` when there is none."""
-    users = Base.metadata.tables["users"]
-    found = session.scalar(
-        select(users.c.id).where(users.c.role == UserRole.ADMIN.value).order_by(users.c.id).limit(1)
-    )
-    if found is not None:
-        return int(found)
-    return int(
+class _Legacy:
+    """Fits the rows of an archive from before profiles into the current schema.
+
+    Everything a reader did goes into one profile `main`, owned at first by a
+    placeholder admin; once the archive's users are in, the archive's first
+    admin takes it over (or a new `owner`, when the archive has no users), and
+    every other user gets a `main` of their own.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+        self.users = Base.metadata.tables["users"]
+        self.profiles_table = Base.metadata.tables["profiles"]
+        self.readers_table = Base.metadata.tables["profile_articles"]
+        session.execute(delete(self.users))
         session.execute(
-            insert(users).values(username=OWNER, role=UserRole.ADMIN.value).returning(users.c.id)
-        ).scalar_one()
-    )
+            insert(self.users).values(id=_PLACEHOLDER_USER, username="", role=UserRole.ADMIN.value)
+        )
+        self.profile_id = int(
+            session.execute(
+                insert(self.profiles_table)
+                .values(user_id=_PLACEHOLDER_USER, slug="main", name="Main")
+                .returning(self.profiles_table.c.id)
+            ).scalar_one()
+        )
+        self.adopted = False
+        self.first_admin = _PLACEHOLDER_USER
+        self.pending: list[dict[str, Any]] = []
+        self.profiles = 1
+        self.readers = 0
+
+    def fill(self, table: str, row: dict[str, Any], reader: dict[str, Any] | None) -> None:
+        if table == "articles":
+            self.pending.append(
+                {"state": "seen"}
+                | (reader or {})
+                | {"profile_id": self.profile_id, "article_id": row["id"]}
+            )
+        elif table in _OWNED_BY_PROFILE:
+            row.setdefault("profile_id", self.profile_id)
+        elif table == "api_tokens":
+            self.adopt()
+            user_id = row.setdefault("user_id", self.first_admin)
+            row.setdefault("profile_id", self._first_profile(user_id))
+
+    def flush(self) -> None:
+        """Insert the reader rows of the articles inserted so far."""
+        if self.pending:
+            self.session.execute(insert(self.readers_table), self.pending)
+            self.readers += len(self.pending)
+            self.pending.clear()
+
+    def adopt(self) -> None:
+        """Hand the profile to the archive's first admin; give every user a `main`."""
+        if self.adopted:
+            return
+        self.adopted = True
+        users = self.users
+        found = self.session.scalar(
+            select(users.c.id)
+            .where(users.c.role == UserRole.ADMIN.value, users.c.id != _PLACEHOLDER_USER)
+            .order_by(users.c.id)
+            .limit(1)
+        )
+        if found is None:
+            found = self.session.execute(
+                insert(users)
+                .values(username=OWNER, role=UserRole.ADMIN.value)
+                .returning(users.c.id)
+            ).scalar_one()
+        self.first_admin = int(found)
+        profiles = self.profiles_table
+        self.session.execute(
+            profiles.update()
+            .where(profiles.c.id == self.profile_id)
+            .values(user_id=self.first_admin)
+        )
+        self.session.execute(delete(users).where(users.c.id == _PLACEHOLDER_USER))
+        others = self.session.scalars(
+            select(users.c.id).where(~exists().where(profiles.c.user_id == users.c.id))
+        ).all()
+        if others:
+            self.session.execute(
+                insert(profiles),
+                [{"user_id": user_id, "slug": "main", "name": "Main"} for user_id in others],
+            )
+            self.profiles += len(others)
+
+    def _first_profile(self, user_id: int) -> int | None:
+        profiles = self.profiles_table
+        return self.session.scalar(
+            select(profiles.c.id)
+            .where(profiles.c.user_id == user_id)
+            .order_by(profiles.c.position, profiles.c.id)
+            .limit(1)
+        )
 
 
 def _lines(source: IO[bytes]) -> Iterator[tuple[int, Any]]:

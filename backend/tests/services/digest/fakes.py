@@ -14,6 +14,7 @@ from brzask.clients.feeds import FeedEntry, FeedRequest, FeedResult
 from brzask.clients.judge import JudgeError, Judgement, Question, Score, ScoreAnswer, Text
 from brzask.clients.usage import CallUsage, UsageMeter
 from brzask.db.models import EMBEDDING_DIMENSIONS, RunKind
+from brzask.services.profiles import default_profile
 from brzask.services.runs import RunContext
 from tests.factories import TEST_MODEL
 
@@ -23,11 +24,14 @@ NOW = datetime(2026, 10, 18, 7, tzinfo=UTC)
 def context(
     sessions: sessionmaker[Session], *, dry_run: bool = False, started_at: datetime = NOW
 ) -> RunContext:
+    with sessions() as session:
+        profile_id = default_profile(session).id
     return RunContext(
         run_id=uuid.uuid4(),
         kind=RunKind.DIGEST,
         started_at=started_at,
         sessions=sessions,
+        profile_id=profile_id,
         dry_run=dry_run,
     )
 

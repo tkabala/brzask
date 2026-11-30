@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from brzask.config.settings import AuthSettings
-from brzask.db.models import ApiToken, Article, TokenScope
+from brzask.db.models import ApiToken, TokenScope
 from brzask.services.tokens import create_token, revoke_token
 from brzask.services.users import first_admin
 from tests.factories import Factories
@@ -82,7 +82,7 @@ def test_feed_lists_recent_digests_with_signed_open_links(
     assert opened.status_code == 302
     assert opened.headers["location"] == "https://news.example/first"
     session.expire_all()
-    assert session.scalar(select(Article.opened_at).where(Article.id == first.id)) is not None
+    assert make.reader(first).opened_at is not None
 
 
 def test_feed_keeps_seven_days(client: TestClient, session: Session, make: Factories) -> None:

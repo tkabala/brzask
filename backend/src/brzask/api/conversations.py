@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from brzask import prompts
 from brzask.api import problems
 from brzask.api.auth import AuthConfig
-from brzask.api.deps import NO_NUL, DbSession, Id
+from brzask.api.deps import NO_NUL, CurrentProfile, DbSession, Id
 from brzask.config import get_settings
 from brzask.db.models import (
     ConversationMessage,
@@ -144,11 +144,13 @@ def _clients(request: Request) -> Iterator[asking.Clients]:
         )
 
 
-def _message(session: DbSession, message_id: int, *, fresh: bool = True) -> ConversationMessageOut:
+def _message(
+    session: DbSession, profile_id: int, message_id: int, *, fresh: bool = True
+) -> ConversationMessageOut:
     if fresh:
         # Written by the service in its own transactions.
         session.expire_all()
-    message = ConversationRepository(session).message(message_id)
+    message = ConversationRepository(session, profile_id).message(message_id)
     if message is None:
         raise NotFoundError(f"no conversation message {message_id}")
     return ConversationMessageOut.of(message)
@@ -159,17 +161,21 @@ def _message(session: DbSession, message_id: int, *, fresh: bool = True) -> Conv
     summary="Get the conversation about an article",
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def get_conversation(session: DbSession, config: AuthConfig, article_id: Id) -> ConversationOut:
+def get_conversation(
+    session: DbSession, profile: CurrentProfile, config: AuthConfig, article_id: Id
+) -> ConversationOut:
     """Empty lists when nothing was asked yet; nothing is created."""
-    article = get_article(session, article_id)
+    article = get_article(session, profile.id, article_id)
     budget, tz = _limits()
     reason = asking.refusal(session, article_id, budget, tz, datetime.now(UTC))
-    repository = ConversationRepository(session)
+    repository = ConversationRepository(session, profile.id)
     conversation = repository.for_article(article_id)
     messages = repository.messages(conversation.id) if conversation else []
     sources = repository.sources(conversation.id) if conversation else []
     return ConversationOut(
-        article=ConversationArticle(id=article.id, title=article.digest_title or article.title),
+        article=ConversationArticle(
+            id=article_id, title=article.digest_title or article.article.title
+        ),
         messages=[ConversationMessageOut.of(m) for m in messages],
         sources=[ConversationSourceOut.of(s, config) for s in sources],
         can_ask=reason is None,
@@ -184,16 +190,24 @@ def get_conversation(session: DbSession, config: AuthConfig, article_id: Id) -> 
     responses=problems.responses(HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
 def ask_question(
-    request: Request, session: DbSession, article_id: Id, body: AskRequest
+    request: Request, session: DbSession, profile: CurrentProfile, article_id: Id, body: AskRequest
 ) -> AskResult:
     """Answered within the request (at most about 45 s). A model that fails or is
     too slow gives a failed answer, which can be retried. 409 when the article has
     no stored text, an answer is in progress, or the spending limit is reached."""
     with _clients(request) as clients:
         question_id, answer_id = asking.ask(
-            request.app.state.sessions, clients, article_id, body.text, datetime.now(UTC)
+            request.app.state.sessions,
+            clients,
+            profile.id,
+            article_id,
+            body.text,
+            datetime.now(UTC),
         )
-    return AskResult(question=_message(session, question_id), answer=_message(session, answer_id))
+    return AskResult(
+        question=_message(session, profile.id, question_id),
+        answer=_message(session, profile.id, answer_id),
+    )
 
 
 @router.post(
@@ -201,11 +215,15 @@ def ask_question(
     summary="Answer a failed answer again",
     responses=problems.responses(HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
-def retry_answer(request: Request, session: DbSession, message_id: Id) -> ConversationMessageOut:
+def retry_answer(
+    request: Request, session: DbSession, profile: CurrentProfile, message_id: Id
+) -> ConversationMessageOut:
     """409 unless it is the conversation's latest answer and failed."""
     with _clients(request) as clients:
-        asking.answer_again(request.app.state.sessions, clients, message_id, datetime.now(UTC))
-    return _message(session, message_id)
+        asking.answer_again(
+            request.app.state.sessions, clients, profile.id, message_id, datetime.now(UTC)
+        )
+    return _message(session, profile.id, message_id)
 
 
 @router.post(
@@ -214,13 +232,15 @@ def retry_answer(request: Request, session: DbSession, message_id: Id) -> Conver
     status_code=status.HTTP_202_ACCEPTED,
     responses=problems.responses(HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
-def search_answer(request: Request, session: DbSession, message_id: Id) -> ConversationMessageOut:
+def search_answer(
+    request: Request, session: DbSession, profile: CurrentProfile, message_id: Id
+) -> ConversationMessageOut:
     """One search round in the background (the archive, and the web when configured);
     poll the conversation until the answer is no longer `searching`. 409 unless it is
     the latest answer and done or failed, or when the spending limit is reached."""
     budget, tz = _limits()
-    start_search(session, message_id, budget, tz, datetime.now(UTC))
-    out = _message(session, message_id, fresh=False)
+    start_search(session, profile.id, message_id, budget, tz, datetime.now(UTC))
+    out = _message(session, profile.id, message_id, fresh=False)
     # Committed first: the worker reads the row in its own transaction.
     session.commit()
     request.app.state.conversation_search.submit(message_id)
@@ -236,10 +256,10 @@ def search_answer(request: Request, session: DbSession, message_id: Id) -> Conve
         **problems.responses(HTTPStatus.NOT_FOUND),
     },
 )
-def conversation_markdown(session: DbSession, article_id: Id) -> Response:
+def conversation_markdown(session: DbSession, profile: CurrentProfile, article_id: Id) -> Response:
     """Answered questions and the sources they cite; 404 when nothing was asked."""
-    article = get_article(session, article_id)
-    repository = ConversationRepository(session)
+    article = get_article(session, profile.id, article_id)
+    repository = ConversationRepository(session, profile.id)
     conversation = repository.for_article(article_id)
     if conversation is None:
         raise NotFoundError(f"no conversation about article {article_id}")

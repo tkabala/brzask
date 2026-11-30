@@ -28,6 +28,7 @@ from brzask.services.change_records import (
 )
 from brzask.services.errors import ConflictError, ServiceError
 from brzask.services.pause import PAUSE_KEY, paused_until
+from brzask.services.profiles import profile_of_change
 
 _SUFFIX = ".rollback"
 
@@ -121,6 +122,7 @@ def rollback_change(
         before=undone.before,
         after=undone.after,
         reason=f"rollback of change {change.id}" + (f": {reason}" if reason else ""),
+        profile_id=change.profile_id,
     )
 
 
@@ -218,7 +220,9 @@ _INTEREST_FIELDS: dict[str, Callable[[object], bool]] = {
 
 
 def _locked_interest(session: Session, change: Change) -> Interest:
-    interest = InterestRepository(session).get_for_update(entity_id_of(change))
+    interest = InterestRepository(session, profile_of_change(session, change)).get_for_update(
+        entity_id_of(change)
+    )
     if interest is None:
         raise ConflictError(f"the interest of change {change.id} no longer exists")
     return interest
@@ -247,7 +251,7 @@ def _undo_interest_update(session: Session, change: Change, _now: datetime) -> U
     for field, value in logged(change.after).items():
         require_unchanged(change, field, value, getattr(interest, field))
     if "topic" in restored:
-        taken = InterestRepository(session).get_by_topic(restored["topic"])
+        taken = InterestRepository(session, interest.profile_id).get_by_topic(restored["topic"])
         if taken is not None and taken.id != interest.id:
             raise ConflictError(f"interest {restored['topic']!r} already exists; rename it first")
     undone = Undone(before={field: getattr(interest, field) for field in restored}, after=restored)

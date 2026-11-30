@@ -14,11 +14,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from brzask import prompts
 from brzask.clients.llm import Completion, LLMError
 from brzask.clients.usage import CallUsage, UsageMeter
-from brzask.db.models import Article, Run, RunKind
+from brzask.db.models import Article, ProfileArticle, Run, RunKind
 from brzask.repositories import EmbeddingRepository
 from brzask.services.digest.pool import POOL_CAP
 from brzask.services.digest.scoring import WEIGHTS
 from brzask.services.errors import ServiceError
+from brzask.services.profiles import default_profile
 from brzask.services.replay import (
     PoolConfig,
     ReplayClients,
@@ -141,10 +142,11 @@ def test_each_day_is_chosen_again_from_what_it_could_see(
 
 
 def test_a_brief_view_counts_as_opened(
-    sessions: sessionmaker[Session], session: Session, history: dict[str, Article]
+    sessions: sessionmaker[Session], session: Session, make: Factories, history: dict[str, Article]
 ) -> None:
     opened = history["opened"]
-    opened.brief_opened_at, opened.opened_at = opened.opened_at, None
+    reader = make.reader(opened)
+    reader.brief_opened_at, reader.opened_at = reader.opened_at, None
     session.flush()
     model = FakeModel()
 
@@ -158,13 +160,14 @@ def test_a_brief_view_counts_as_opened(
 
 
 def test_a_replay_writes_nothing(
-    sessions: sessionmaker[Session], session: Session, history: dict[str, Article]
+    sessions: sessionmaker[Session], session: Session, make: Factories, history: dict[str, Article]
 ) -> None:
     replay(sessions, clients(FakeModel()), since=YESTERDAY)
 
     assert session.scalar(select(func.count()).select_from(Run)) == 0
-    assert session.scalars(select(Article.rank).where(Article.rank.is_not(None))).all() == []
-    assert history["unshown"].digest_date is None
+    ranked = select(ProfileArticle.rank).where(ProfileArticle.rank.is_not(None))
+    assert session.scalars(ranked).all() == []
+    assert make.reader(history["unshown"]).digest_date is None
 
 
 def test_a_failed_day_is_reported_and_left_out_of_the_totals(
@@ -381,11 +384,14 @@ def test_methods_left_out_follow_the_daily_settings() -> None:
 
 
 def replay_context(sessions: sessionmaker[Session]) -> RunContext:
+    with sessions() as session:
+        profile_id = default_profile(session).id
     return RunContext(
         run_id=uuid.uuid4(),
         kind=RunKind.REPLAY,
         started_at=NOW,
         sessions=sessions,
+        profile_id=profile_id,
         dry_run=True,
     )
 

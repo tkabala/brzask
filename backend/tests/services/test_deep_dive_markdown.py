@@ -4,10 +4,12 @@ from zoneinfo import ZoneInfo
 from brzask import prompts
 from brzask.db.models import Article, DeepDive, DeepDiveStatus
 from brzask.services.deep_dive.markdown import escape, filename, render
+from tests.factories import viewed
 
 FINISHED = datetime(2026, 11, 23, 9, 30, tzinfo=UTC)
-ARTICLE = Article(
-    id=1, title="Proxmox 9 released", digest_title="Proxmox 9 is out", link="https://pve.example/9"
+ARTICLE = viewed(
+    Article(id=1, title="Proxmox 9 released", link="https://pve.example/9"),
+    digest_title="Proxmox 9 is out",
 )
 
 
@@ -135,8 +137,8 @@ def test_command_with_a_code_fence_uses_a_longer_fence() -> None:
 
 
 def test_title_with_newlines_and_hashes_stays_one_line() -> None:
-    article = Article(
-        id=1, title="t", digest_title="# Big\n\n## news", link="https://pve.example/9"
+    article = viewed(
+        Article(id=1, title="t", link="https://pve.example/9"), digest_title="# Big\n\n## news"
     )
     text = render(dive(), article, prompts.language("en"))
     assert text.startswith("# \\# Big \\#\\# news\n")
@@ -154,11 +156,9 @@ def test_inline_code_stays_code() -> None:
 
 
 def test_tracking_parameters_leave_the_article_link() -> None:
-    article = Article(
-        id=1,
-        title="t",
+    article = viewed(
+        Article(id=1, title="t", link="https://a.example/p?id=3&utm_source=rss&utm_medium=x"),
         digest_title="T",
-        link="https://a.example/p?id=3&utm_source=rss&utm_medium=x",
     )
     assert "\n2026-11-23 · https://a.example/p?id=3\n" in render(
         dive(), article, prompts.language("en")
@@ -166,16 +166,16 @@ def test_tracking_parameters_leave_the_article_link() -> None:
 
 
 def test_filename() -> None:
-    article = Article(id=1, title="t", digest_title="Łódź: ceny mieszkań rosną", link="x")
+    article = viewed(Article(id=1, title="t", link="x"), digest_title="Łódź: ceny mieszkań rosną")
     assert filename(dive(), article) == "2026-11-23-lodz-ceny-mieszkan-rosna.md"
 
-    long = Article(id=1, title="t", digest_title="word " * 40, link="x")
+    long = viewed(Article(id=1, title="t", link="x"), digest_title="word " * 40)
     name = filename(dive(), long)
     slug = name.removeprefix("2026-11-23-").removesuffix(".md")
     assert len(slug) <= 60
     assert not slug.endswith("-")
 
-    empty = Article(id=1, title="!!!", digest_title=None, link="x")
+    empty = viewed(Article(id=1, title="!!!", link="x"), digest_title=None)
     assert filename(dive(), empty) == "2026-11-23-deep-dive.md"
 
 

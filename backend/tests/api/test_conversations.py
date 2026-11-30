@@ -19,6 +19,7 @@ from brzask.db.models import (
     MessageStatus,
 )
 from brzask.repositories import ConversationRepository
+from brzask.services.profiles import default_profile
 from tests.factories import Factories
 from tests.services.conversation_fakes import NOW, VALID, FakeModel, always, readable
 
@@ -167,7 +168,7 @@ def test_ask_while_an_answer_is_in_progress(
     client: TestClient, session: Session, make: Factories, model: FakeModel
 ) -> None:
     article = readable(session, make)
-    repository = ConversationRepository(session)
+    repository = ConversationRepository(session, default_profile(session).id)
     repository.add_question(repository.get_or_create(article.id).id, "Why?", NOW)
     session.commit()
     response = client.post(

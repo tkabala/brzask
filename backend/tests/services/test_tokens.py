@@ -25,7 +25,7 @@ def test_create_stores_only_a_hash(session: Session, make: Factories) -> None:
     change = session.scalars(select(Change)).one()
     assert (change.action, change.after) == (
         "token.create",
-        {"name": "ci", "scope": "write", "user": "owner"},
+        {"name": "ci", "scope": "write", "user": "owner", "profile": "main"},
     )
 
 

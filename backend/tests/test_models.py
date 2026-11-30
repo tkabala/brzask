@@ -18,7 +18,9 @@ def test_all_tables_are_registered() -> None:
         "sources",
         "interests",
         "users",
+        "profiles",
         "articles",
+        "profile_articles",
         "conversations",
         "conversation_messages",
         "conversation_sources",
@@ -64,8 +66,10 @@ def test_constraint_names_follow_the_convention() -> None:
 
     assert "CONSTRAINT pk_articles PRIMARY KEY" in sql
     assert "CONSTRAINT uq_articles_link UNIQUE" in sql
-    assert "CONSTRAINT uq_articles_digest_date_digest_position UNIQUE" in sql
     assert "CONSTRAINT fk_articles_source_id_sources FOREIGN KEY" in sql
+    readers = ddl("profile_articles")
+    assert "CONSTRAINT pk_profile_articles PRIMARY KEY (profile_id, article_id)" in readers
+    assert "CONSTRAINT uq_profile_articles_profile_id_digest_date_digest_position UNIQUE" in readers
     embeddings = ddl("article_embeddings")
     assert "CONSTRAINT pk_article_embeddings PRIMARY KEY (article_id, model)" in embeddings
     assert "CONSTRAINT fk_article_embeddings_article_id_articles FOREIGN KEY" in embeddings

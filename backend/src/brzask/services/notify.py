@@ -18,8 +18,9 @@ from brzask.clients.apprise_log import quiet_apprise
 from brzask.config.settings import NotificationSettings
 from brzask.db.models import DeepDiveStatus, Run, RunKind, RunStatus
 from brzask.log import get_logger
-from brzask.repositories import DeepDiveRepository, RunRepository
+from brzask.repositories import DeepDiveRepository, ProfileArticleRepository, RunRepository
 from brzask.services.digests import digest_for
+from brzask.services.profiles import default_profile
 
 log = get_logger(__name__)
 
@@ -139,11 +140,11 @@ def message_after_run(session: Session, run: Run, public_url: str | None) -> Mes
     day = date.fromisoformat(day_text)
     if RunRepository(session).earlier_digest_on(day, run):
         return None  # once a day: a forced second run stays quiet
-    articles = digest_for(session, day)
+    articles = digest_for(session, default_profile(session).id, day)
     if not articles:
         return None
     return digest_ready_message(
-        [article.digest_title or article.title for article in articles], public_url
+        [row.digest_title or row.article.title for row in articles], public_url
     )
 
 
@@ -154,5 +155,6 @@ def _deep_dive_message(session: Session, run: Run, public_url: str | None) -> Me
     dive = DeepDiveRepository(session).get(dive_id) if isinstance(dive_id, int) else None
     if dive is None or dive.status is not DeepDiveStatus.DONE:
         return None
-    article = dive.article
-    return deep_dive_ready_message(article.digest_title or article.title, public_url, dive.id)
+    reader = ProfileArticleRepository(session, dive.profile_id).get(dive.article_id)
+    title = (reader.digest_title if reader is not None else None) or dive.article.title
+    return deep_dive_ready_message(title, public_url, dive.id)

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from brzask.clients.feeds import FeedEntry, FeedRequest, FeedResult, FetchStatus
 from brzask.db.models import Article, Source, SourceKind, SourceStatus
 from brzask.log import get_logger
-from brzask.repositories import ArticleRepository, SourceRepository
+from brzask.repositories import ArticleRepository, ProfileArticleRepository, SourceRepository
 from brzask.repositories.articles import NewArticle
 from brzask.services.runs import RunContext
 from brzask.services.sources import is_release_feed, move_source
@@ -220,12 +220,12 @@ def gather_candidates(context: RunContext, fetcher: FeedReader) -> list[Candidat
             source.id: FeedSource.of(source)
             for source in SourceRepository(session).find(SourceStatus.ACTIVE)
         }
-        articles = ArticleRepository(session)
+        articles = ProfileArticleRepository(session, context.profile_id)
         # A repeat of a shown article is as good as shown: the same link from a
         # feed must not take a ranking slot only to be dropped again.
         shown_links = articles.shown_links() | articles.repeat_links()
         carried, source_inactive = carried_candidates(
-            articles.carry_over(now - CARRY_OVER), sources
+            [row.article for row in articles.carry_over(now - CARRY_OVER)], sources
         )
 
     feeds = list(sources.values())
@@ -245,6 +245,7 @@ def gather_candidates(context: RunContext, fetcher: FeedReader) -> list[Candidat
         with context.sessions.begin() as session:
             _record_fetches(session, feeds, results, now)
             ids = ArticleRepository(session).add_new([_new_article(c) for c in pool])
+            ProfileArticleRepository(session, context.profile_id).ensure_seen(ids.values())
         pool = [replace(candidate, article_id=ids[candidate.link]) for candidate in pool]
 
     context.stats["pool"] = {

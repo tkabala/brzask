@@ -16,6 +16,7 @@ from brzask.db.models import Article, Source
 from brzask.repositories import (
     ArticleRepository,
     InterestRepository,
+    ProfileArticleRepository,
     RunRepository,
     SourceRepository,
 )
@@ -23,6 +24,7 @@ from brzask.repositories.articles import DigestEntry, NewArticle
 from brzask.services.demo.content import INTERESTS
 from brzask.services.demo.plan import DIGEST_AT, DemoPlan, demo_plan
 from brzask.services.errors import ServiceError
+from brzask.services.profiles import default_profile
 
 __all__ = ["DemoPlan", "demo_plan", "seed_demo"]
 
@@ -57,16 +59,16 @@ def seed_demo(session: Session, today: date, zone: ZoneInfo) -> DemoPlan:
             sources.record_fetch(source, failed_at, error=spec.error, temporary=not spec.permanent)
         rows[planned.id] = source
 
+    profile_id = default_profile(session).id
     for interest in INTERESTS:
-        InterestRepository(session).add(
+        InterestRepository(session, profile_id).add(
             interest.topic,
             keywords=interest.keywords,
             notes=interest.notes,
             active=interest.active,
         )
 
-    articles = ArticleRepository(session)
-    ids = articles.add_new(
+    ids = ArticleRepository(session).add_new(
         [
             NewArticle(
                 link=a.link,
@@ -82,6 +84,8 @@ def seed_demo(session: Session, today: date, zone: ZoneInfo) -> DemoPlan:
         update(Article),
         [{"id": ids[a.link], "first_seen_at": a.first_seen_at} for a in plan.articles],
     )
+    articles = ProfileArticleRepository(session, profile_id)
+    articles.ensure_seen(ids.values())
     articles.set_ranks({ids[a.link]: a.rank for a in plan.articles})
     for day in plan.digest_days():
         shown = [a for a in plan.articles if a.digest_date == day]

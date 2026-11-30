@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from brzask import prompts
 from brzask.api import problems
 from brzask.api.auth import AuthConfig
-from brzask.api.deps import DbSession, Id
+from brzask.api.deps import CurrentProfile, DbSession, Id
 from brzask.api.pagination import DEFAULT_LIMIT, CursorParam, Limit, decode_cursor, page
 from brzask.config import get_settings
 from brzask.db.models import DeepDive, DeepDiveStatus
@@ -41,7 +41,7 @@ class DeepDiveRef(BaseModel):
         article = dive.article
         return cls(
             id=dive.id,
-            article=DeepDiveArticle(id=article.id, title=article.digest_title or article.title),
+            article=DeepDiveArticle(id=article.id, title=dive.title),
             focus=dive.focus,
             status=dive.status,
             created_at=dive.created_at,
@@ -135,9 +135,13 @@ def _submit(request: Request, session: DbSession, dive: DeepDive) -> DeepDiveRef
     summary="List an article's deep dives",
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def list_article_dives(session: DbSession, article_id: Id) -> ArticleDeepDives:
+def list_article_dives(
+    session: DbSession, profile: CurrentProfile, article_id: Id
+) -> ArticleDeepDives:
     budget, tz = _limits()
-    dives, reason = deep_dives.article_dives(session, article_id, datetime.now(UTC), budget, tz)
+    dives, reason = deep_dives.article_dives(
+        session, profile.id, article_id, datetime.now(UTC), budget, tz
+    )
     return ArticleDeepDives(
         items=[DeepDiveRef.of(dive) for dive in dives], can_start=reason is None, reason=reason
     )
@@ -150,12 +154,18 @@ def list_article_dives(session: DbSession, article_id: Id) -> ArticleDeepDives:
     responses=problems.responses(HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
 def start_dive(
-    request: Request, session: DbSession, article_id: Id, body: DeepDiveRequest
+    request: Request,
+    session: DbSession,
+    profile: CurrentProfile,
+    article_id: Id,
+    body: DeepDiveRequest,
 ) -> DeepDiveRef:
     """Queued and written in the background. 409 when the article has no stored text,
     the spending limit is reached, or the same focus is already being written."""
     budget, tz = _limits()
-    dive = deep_dives.request_dive(session, article_id, body.focus, datetime.now(UTC), budget, tz)
+    dive = deep_dives.request_dive(
+        session, profile.id, article_id, body.focus, datetime.now(UTC), budget, tz
+    )
     return _submit(request, session, dive)
 
 
@@ -165,9 +175,12 @@ def start_dive(
     responses=problems.responses(HTTPStatus.BAD_REQUEST),
 )
 def list_dives(
-    session: DbSession, limit: Limit = DEFAULT_LIMIT, cursor: CursorParam = None
+    session: DbSession,
+    profile: CurrentProfile,
+    limit: Limit = DEFAULT_LIMIT,
+    cursor: CursorParam = None,
 ) -> DeepDiveList:
-    repository = DeepDiveRepository(session)
+    repository = DeepDiveRepository(session, profile.id)
     before = decode_cursor(cursor, _parse_key)
     items, next_cursor = page(
         repository.page(limit + 1, before),
@@ -188,8 +201,10 @@ def list_dives(
     summary="Get a deep dive",
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def get_dive(session: DbSession, config: AuthConfig, dive_id: Id) -> DeepDiveOut:
-    dive = deep_dives.get_dive(session, dive_id)
+def get_dive(
+    session: DbSession, profile: CurrentProfile, config: AuthConfig, dive_id: Id
+) -> DeepDiveOut:
+    dive = deep_dives.get_dive(session, profile.id, dive_id)
     ref = DeepDiveRef.of(dive)
     return DeepDiveOut(
         **ref.model_dump(),
@@ -210,7 +225,7 @@ def get_dive(session: DbSession, config: AuthConfig, dive_id: Id) -> DeepDiveOut
         thin=dive.thin,
         searched_web=dive.searched_web,
         error=dive.error,
-        conversation_questions=ConversationRepository(session)
+        conversation_questions=ConversationRepository(session, profile.id)
         .question_counts([dive.article_id])
         .get(dive.article_id, 0),
     )
@@ -222,9 +237,9 @@ def get_dive(session: DbSession, config: AuthConfig, dive_id: Id) -> DeepDiveOut
     status_code=status.HTTP_204_NO_CONTENT,
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
-def read_dive(session: DbSession, dive_id: Id) -> None:
+def read_dive(session: DbSession, profile: CurrentProfile, dive_id: Id) -> None:
     """Records the first time only."""
-    deep_dives.mark_read(session, dive_id, datetime.now(UTC))
+    deep_dives.mark_read(session, profile.id, dive_id, datetime.now(UTC))
 
 
 @router.post(
@@ -233,10 +248,12 @@ def read_dive(session: DbSession, dive_id: Id) -> None:
     status_code=status.HTTP_202_ACCEPTED,
     responses=problems.responses(HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
-def retry_dive(request: Request, session: DbSession, dive_id: Id) -> DeepDiveRef:
+def retry_dive(
+    request: Request, session: DbSession, profile: CurrentProfile, dive_id: Id
+) -> DeepDiveRef:
     """A new deep dive with the same article and focus; 409 unless this one failed."""
     budget, tz = _limits()
-    dive = deep_dives.retry_dive(session, dive_id, datetime.now(UTC), budget, tz)
+    dive = deep_dives.retry_dive(session, profile.id, dive_id, datetime.now(UTC), budget, tz)
     return _submit(request, session, dive)
 
 
@@ -249,11 +266,13 @@ def retry_dive(request: Request, session: DbSession, dive_id: Id) -> DeepDiveRef
         **problems.responses(HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
     },
 )
-def dive_markdown(session: DbSession, dive_id: Id) -> Response:
+def dive_markdown(session: DbSession, profile: CurrentProfile, dive_id: Id) -> Response:
     """409 until the deep dive is done."""
     settings = get_settings()
     language = prompts.language(settings.digest.language)
-    text, name = deep_dives.export_markdown(session, dive_id, language, settings.scheduler.timezone)
+    text, name = deep_dives.export_markdown(
+        session, profile.id, dive_id, language, settings.scheduler.timezone
+    )
     return Response(
         text,
         media_type="text/markdown; charset=utf-8",

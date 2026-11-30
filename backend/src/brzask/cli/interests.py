@@ -6,6 +6,7 @@ import typer
 
 from brzask.cli.common import ACTOR, table, unit_of_work
 from brzask.services import interests
+from brzask.services.profiles import default_profile
 
 app = typer.Typer(no_args_is_help=True, help="List, add and edit interests.")
 
@@ -25,7 +26,9 @@ def list_command(
     with unit_of_work() as session:
         rows = [
             (i.id, i.topic, "yes" if i.active else "no", ", ".join(i.keywords), i.notes)
-            for i in interests.list_interests(session, active_only=active_only)
+            for i in interests.list_interests(
+                session, default_profile(session).id, active_only=active_only
+            )
         ]
     if not rows:
         typer.echo("No interests.")
@@ -42,7 +45,12 @@ def add(
     """Add an interest."""
     with unit_of_work() as session:
         interest = interests.add_interest(
-            session, topic, actor=ACTOR, keywords=_split(keywords), notes=notes
+            session,
+            default_profile(session).id,
+            topic,
+            actor=ACTOR,
+            keywords=_split(keywords),
+            notes=notes,
         )
         message = f"Added {interest.topic} (#{interest.id})."
     typer.echo(message)
@@ -66,6 +74,7 @@ def edit(
     with unit_of_work() as session:
         edited = interests.edit_interest(
             session,
+            default_profile(session).id,
             interest,
             actor=ACTOR,
             topic=topic,

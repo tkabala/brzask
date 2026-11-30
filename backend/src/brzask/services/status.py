@@ -7,14 +7,15 @@ from sqlalchemy.orm import Session
 
 from brzask.db.models import PIPELINE_KINDS, Run, RunKind, SourceStatus
 from brzask.repositories import (
-    ArticleRepository,
     EmbeddingRepository,
+    ProfileArticleRepository,
     RunRepository,
     SourceRepository,
 )
 from brzask.repositories.articles import ArticleCounts
 from brzask.services.embeddings import active_model
 from brzask.services.pause import paused_until
+from brzask.services.profiles import default_profile
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +33,7 @@ def get_status(session: Session, now: datetime, configured_model: str) -> Status
     """`configured_model` is EMBEDDING_MODEL, active until `reembed` switches."""
     counts = SourceRepository(session).count_by_status()
     runs = RunRepository(session)
-    articles = ArticleRepository(session)
+    articles = ProfileArticleRepository(session, default_profile(session).id)
     return Status(
         articles=articles.counts(),
         sources={status: counts.get(status, 0) for status in SourceStatus},

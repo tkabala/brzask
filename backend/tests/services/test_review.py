@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from brzask.db.models import ChangeStatus, Source, SourceStatus
 from brzask.repositories import ChangeRepository, SourceRepository
 from brzask.repositories.sources import SourceStats
+from brzask.services.profiles import default_profile
 from brzask.services.review import ACTOR, Decision, evaluate, review_sources
 from brzask.services.sources import enable_source
 from tests.factories import Factories
@@ -130,7 +131,8 @@ def test_a_source_that_recovers_is_kept(session: Session, make: Factories) -> No
     sources.record_fetch(feed, NOW - DAY)
     make.article(feed, first_seen_at=NOW - DAY, rank=3)
 
-    verdict = evaluate(feed, sources.stats(NOW - 30 * DAY)[feed.id], NOW)
+    stats = sources.stats(NOW - 30 * DAY, profile_id=default_profile(session).id)
+    verdict = evaluate(feed, stats[feed.id], NOW)
 
     assert verdict.decision is Decision.KEEP
 
