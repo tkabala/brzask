@@ -18,13 +18,20 @@ class CallUsage:
 class UsageMeter:
     """Collects the calls of one run; safe to share between worker threads."""
 
-    def __init__(self) -> None:
+    def __init__(self, parent: "UsageMeter | None" = None) -> None:
         self._calls: list[CallUsage] = []
         self._lock = threading.Lock()
+        self._parent = parent
 
     def add(self, call: CallUsage) -> None:
         with self._lock:
             self._calls.append(call)
+        if self._parent is not None:
+            self._parent.add(call)
+
+    def child(self) -> "UsageMeter":
+        """A meter for one part of the run (a profile); its calls count here too."""
+        return UsageMeter(self)
 
     @property
     def calls(self) -> list[CallUsage]:

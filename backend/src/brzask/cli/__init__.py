@@ -43,6 +43,7 @@ from brzask.db.models import PIPELINE_KINDS, RunKind, RunStatus
 from brzask.log import configure_logging
 from brzask.services import auth
 from brzask.services import pause as pausing
+from brzask.services import profiles as profiles_service
 from brzask.services.demo import seed_demo
 from brzask.services.runs import run_pipeline
 from brzask.services.status import get_status
@@ -178,14 +179,21 @@ def run(
     force: Annotated[
         bool, typer.Option("--force", help="Run even when paused or already done today.")
     ] = False,
+    profile: common.ProfileOption = None,
 ) -> None:
-    """Run a pipeline now, as the worker would."""
+    """Run a pipeline now, as the worker would; for every profile unless one is given."""
     if pipeline not in PIPELINE_KINDS:
         raise typer.BadParameter(
             f"{pipeline.value} is not a pipeline; use `brzask replay`", param_hint="PIPELINE"
         )
     with errors_as_messages():
-        finished = run_pipeline(common.get_sessions(), pipeline, dry_run=dry_run, force=force)
+        profile_id = None
+        if profile is not None:
+            with unit_of_work() as session:
+                profile_id = profiles_service.profile_by_ref(session, profile).id
+        finished = run_pipeline(
+            common.get_sessions(), pipeline, dry_run=dry_run, force=force, profile_id=profile_id
+        )
     reason = finished.stats.get("reason")
     suffix = f": {reason}" if finished.status is RunStatus.SKIPPED and reason else ""
     typer.echo(f"{pipeline.value} {finished.status.value}{suffix} (run {finished.id})")

@@ -22,6 +22,7 @@ from brzask.db.models import (
     ArticleContent,
     ArticleState,
     ContentKind,
+    Profile,
     ProfileArticle,
     RunKind,
     RunStatus,
@@ -33,6 +34,7 @@ from brzask.services.digest import pipeline
 from brzask.services.digest.dedup import Deduplicated, Drop
 from brzask.services.digest.pipeline import DigestClients, build_digest, repeats, run_digest
 from brzask.services.digest.pool import Candidate
+from brzask.services.digest.ranking import rank_candidates
 from brzask.services.digest.selection import DIGEST_SIZE, Pick
 from brzask.services.embeddings import switch_model
 from brzask.services.pause import pause
@@ -117,6 +119,12 @@ def clients(feeds: FakeFeeds, model: FakeModel | None = None) -> DigestClients:
     )
 
 
+@pytest.fixture(autouse=True)
+def interested(make: Factories) -> None:
+    """The default profile follows a topic: a profile without one gets no digest."""
+    make.interest("AI")
+
+
 def run(
     sessions: sessionmaker[Session],
     digest: DigestClients,
@@ -162,7 +170,9 @@ def test_a_run_builds_and_stores_todays_digest(
     assert model.purposes == ["ranking", "selection"]
     stats = finished.stats
     assert stats["date"] == TODAY.isoformat()
-    assert {"pool", "ranking", "extraction", "deduplication", "selection", "usage"} <= set(stats)
+    assert {"pool", "ranking", "extraction", "deduplication", "selection", "usage"} <= set(
+        stats["profiles"]["owner/main"]
+    )
     assert stats["usage"]["calls"] == 2
     # The rest of the pool stays seen, to be carried over.
     stored = session.scalar(select(func.count()).select_from(Article)) or 0
@@ -214,7 +224,7 @@ def test_a_repeat_of_a_shown_article_is_marked_to_stay_out(
     finished = run(sessions, digest)
 
     assert finished.status is RunStatus.OK, finished.error
-    assert finished.stats["deduplication"]["cross_day_dropped"] == 1
+    assert finished.stats["profiles"]["owner/main"]["deduplication"]["cross_day_dropped"] == 1
     stored = session.scalars(
         select(ProfileArticle).join(Article).where(Article.link == repeat)
     ).one()
@@ -258,7 +268,7 @@ def test_a_dry_run_writes_nothing_but_the_run(
     finished = run(sessions, clients(feeds_for(sources)), dry_run=True)
 
     assert finished.status is RunStatus.OK, finished.error
-    assert finished.stats["selection"]["picked"] == DIGEST_SIZE
+    assert finished.stats["profiles"]["owner/main"]["selection"]["picked"] == DIGEST_SIZE
     assert shown(session) == []
     assert session.scalar(select(func.count()).select_from(Article)) == 0
     assert all(source.fetched_at is None for source in sources)
@@ -296,11 +306,21 @@ def test_dry_run_stores_no_content(
     assert session.scalar(select(func.count()).select_from(ArticleContent)) == 0
 
 
-def test_no_candidates_skips_the_run(sessions: sessionmaker[Session]) -> None:
-    finished = run(sessions, clients(FakeFeeds({})))
+def test_no_candidates_skips_the_run(sessions: sessionmaker[Session], make: Factories) -> None:
+    source = make.source()
+    finished = run(
+        sessions, clients(FakeFeeds({source.url: FeedResult(source.url, FetchStatus.OK)}))
+    )
 
     assert finished.status is RunStatus.SKIPPED
     assert finished.stats["reason"] == "no candidates"
+
+
+def test_without_feeds_no_profile_runs(sessions: sessionmaker[Session]) -> None:
+    finished = run(sessions, clients(FakeFeeds({})))
+
+    assert finished.status is RunStatus.SKIPPED
+    assert finished.stats["reason"] == "no profile to run"
 
 
 def test_a_failed_selection_shows_nothing_and_keeps_the_pool(
@@ -365,7 +385,7 @@ def test_a_judge_ranks_the_pool_when_given(
 
     assert finished.status is RunStatus.OK, finished.error
     assert model.purposes == ["selection"]
-    assert finished.stats["ranking"]["method"] == "judge"
+    assert finished.stats["profiles"]["owner/main"]["ranking"]["method"] == "judge"
     assert finished.stats["usage"]["by_purpose"]["ranking"]["calls"] == 6 * 4
 
 
@@ -417,7 +437,7 @@ def test_over_budget_the_digest_ranks_by_pool_and_skips_the_dedup_judge(
     assert len(shown(session)) == DIGEST_SIZE
     assert model.purposes == ["selection"]
     assert judge.states == []
-    assert finished.stats["ranking"]["method"] == "pool (budget)"
+    assert finished.stats["profiles"]["owner/main"]["ranking"]["method"] == "pool (budget)"
     budget = finished.stats["budget"]
     assert budget["over"] is True
     assert budget["reason"] == "daily LLM budget $0.01 reached ($0.0500 spent today)"
@@ -504,7 +524,7 @@ def test_a_run_writes_a_brief_per_picked_article(
 
     assert finished.status is RunStatus.OK, finished.error
     assert {b.article_id for b in stored_briefs(session)} == {a.article_id for a in shown(session)}
-    assert finished.stats["briefs"] == {
+    assert finished.stats["profiles"]["owner/main"]["briefs"] == {
         "written": DIGEST_SIZE,
         "failed": 0,
         "skipped": 0,
@@ -525,7 +545,7 @@ def test_brief_failure_does_not_fail_the_digest(
     assert finished.status is RunStatus.OK, finished.error
     assert len(shown(session)) == DIGEST_SIZE
     assert stored_briefs(session) == []
-    assert finished.stats["briefs"] == {
+    assert finished.stats["profiles"]["owner/main"]["briefs"] == {
         "written": 0,
         "failed": DIGEST_SIZE,
         "skipped": 0,
@@ -549,7 +569,9 @@ def test_an_error_around_the_briefs_is_recorded_not_raised(
 
     assert finished.status is RunStatus.OK, finished.error
     assert len(shown(session)) == DIGEST_SIZE
-    assert finished.stats["briefs"] == {"error": "RuntimeError: database gone"}
+    assert finished.stats["profiles"]["owner/main"]["briefs"] == {
+        "error": "RuntimeError: database gone"
+    }
 
 
 def test_briefs_are_skipped_over_budget(
@@ -599,3 +621,80 @@ def test_a_forced_rerun_briefs_only_the_new_picks(
     assert len(after) == 2 * DIGEST_SIZE
     assert {k: after[k] for k in first} == first
     assert model.purposes.count("brief") == DIGEST_SIZE
+
+
+def two_profiles(make: Factories) -> tuple[Profile, Profile, list[Source], Source]:
+    """The owner's main and anna's main; both read `shared`, only anna reads `hers`."""
+    main = make.default_profile()
+    anna = make.default_profile_of(make.user("anna"))
+    make.interest("Rust", profile=anna)
+    shared = [make.source() for _ in range(6)]
+    for source in shared:
+        make.subscription(anna, source)
+    hers = make.source(profile=anna)
+    return main, anna, shared, hers
+
+
+def test_two_profiles_share_one_fetch_and_keep_their_own_digests(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    main, anna, shared, hers = two_profiles(make)
+    feeds = feeds_for([*shared, hers])
+
+    finished = run(sessions, clients(feeds))
+
+    assert finished.status is RunStatus.OK, finished.error
+    assert sorted(r.url for r in feeds.requests) == sorted(s.url for s in [*shared, hers])
+    assert set(finished.stats["profiles"]) == {"owner/main", "anna/main"}
+    mine = ProfileArticleRepository(session, main.id).digest(TODAY)
+    theirs = ProfileArticleRepository(session, anna.id).digest(TODAY)
+    assert [a.digest_position for a in mine] == list(range(1, DIGEST_SIZE + 1))
+    assert [a.digest_position for a in theirs] == list(range(1, DIGEST_SIZE + 1))
+    hers_links = {f"https://{hers.id}.example/{n}" for n in range(4)}
+    seen_by_main = session.scalars(
+        select(Article.link)
+        .join(ProfileArticle, ProfileArticle.article_id == Article.id)
+        .where(ProfileArticle.profile_id == main.id)
+    ).all()
+    assert hers_links.isdisjoint(seen_by_main)
+    # Every link is stored once, whichever profiles' pools it entered.
+    assert session.scalar(select(func.count()).select_from(Article)) == 7 * 4
+
+
+def test_shown_in_one_profile_stays_a_candidate_in_the_other(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    main, anna, shared, hers = two_profiles(make)
+    link = f"https://{shared[0].id}.example/0"
+    make.article(shared[0], link=link, digest_date=TODAY - timedelta(days=1))
+    session.commit()
+
+    run(sessions, clients(feeds_for([*shared, hers])))
+
+    article_id = session.scalars(select(Article.id).where(Article.link == link)).one()
+    assert ProfileArticleRepository(session, anna.id).get(article_id) is not None
+    mine = ProfileArticleRepository(session, main.id).get(article_id)
+    assert mine is not None and mine.digest_date == TODAY - timedelta(days=1)
+
+
+def test_one_profiles_error_leaves_the_others_digest(
+    sessions: sessionmaker[Session],
+    session: Session,
+    make: Factories,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    main, anna, shared, hers = two_profiles(make)
+
+    def rank(context: RunContext, *args: Any, **kwargs: Any) -> Any:
+        if context.profile_id == main.id:
+            raise RuntimeError("ranking down")
+        return rank_candidates(context, *args, **kwargs)
+
+    monkeypatch.setattr("brzask.services.digest.pipeline.rank_candidates", rank)
+
+    finished = run(sessions, clients(feeds_for([*shared, hers])))
+
+    assert finished.status is RunStatus.OK, finished.error
+    assert finished.stats["profiles"]["owner/main"]["error"] == "RuntimeError: ranking down"
+    assert len(ProfileArticleRepository(session, anna.id).digest(TODAY)) == DIGEST_SIZE
+    assert ProfileArticleRepository(session, main.id).digest(TODAY) == []

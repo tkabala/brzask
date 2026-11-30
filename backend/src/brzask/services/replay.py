@@ -68,7 +68,7 @@ from brzask.services.digest.ranking import ChatModel, RankingLimits, rank_candid
 from brzask.services.digest.selection import SelectionError, select_digest
 from brzask.services.embeddings import active_model
 from brzask.services.errors import ServiceError
-from brzask.services.profiles import default_profile
+from brzask.services.profiles import only_profile
 from brzask.services.runs import Pipeline, RunContext
 
 log = get_logger(__name__)
@@ -290,12 +290,13 @@ def replay_day(
     run: DigestRun,
     clients: ReplayClients,
     config: ReplayConfig,
+    profile_id: int,
 ) -> DayReplay:
-    """One day chosen again; a failed model call is reported on the day, not raised."""
+    """One day of the profile chosen again; a failed model call is reported on the day,
+    not raised."""
     day, run_at = run.day, run.started_at
     since = run_at - timedelta(days=config.pool.carry_over_days)
     with sessions.begin() as session:
-        profile_id = default_profile(session).id
         articles = ProfileArticleRepository(session, profile_id)
         rows = articles.seen_between(since, run_at, run.finished_at)
         # Only what this run showed: a forced run later that day appends
@@ -387,8 +388,10 @@ def replay(
     config: ReplayConfig | None = None,
     workers: int = 1,
     runs: Sequence[DigestRun] | None = None,
+    profile_id: int | None = None,
 ) -> list[DayReplay]:
-    """Every digest day from `since` on, chosen again, oldest first.
+    """Every digest day of the profile (default: the only one) from `since` on, chosen
+    again, oldest first.
 
     `runs` are those days' runs when the caller already has them, so two
     replays compare the same days even if a digest is built in between.
@@ -397,8 +400,10 @@ def replay(
     config = config or ReplayConfig()
     with sessions.begin() as session:
         stored = EmbeddingRepository(session).counts_by_model()
+        if profile_id is None:
+            profile_id = only_profile(session).id
         if runs is None:
-            runs = ProfileArticleRepository(session, default_profile(session).id).digest_runs(since)
+            runs = ProfileArticleRepository(session, profile_id).digest_runs(since)
     if stored and clients.embedding_model not in stored:
         # Deduplication would compare nothing and the replay would look valid.
         raise ServiceError(
@@ -409,7 +414,7 @@ def replay(
     with ContextThreadPoolExecutor(max_workers=workers) as executor:
         return list(
             executor.map(
-                lambda run: replay_day(sessions, run, clients, config),
+                lambda run: replay_day(sessions, run, clients, config, profile_id),
                 runs,
             )
         )
@@ -522,12 +527,13 @@ def run_replay(
                 raise ServiceError(f"no source {source_id}")
         excluded = [{"id": i, "name": sources[i].name} for i in dict.fromkeys(exclude)]
         # Fetched once: a digest finished between the two sides adds a day.
-        runs = ProfileArticleRepository(session, context.profile_id).digest_runs(since)
+        profile_id = context.only_profile_id or only_profile(session).id
+        runs = ProfileArticleRepository(session, profile_id).digest_runs(since)
     candidate = config.model_copy(
         update={"pool": config.pool.model_copy(update={"exclude_sources": tuple(exclude)})}
     )
-    current_days = replay(context.sessions, clients, since, config, workers, runs)
-    candidate_days = replay(context.sessions, clients, since, candidate, workers, runs)
+    current_days = replay(context.sessions, clients, since, config, workers, runs, profile_id)
+    candidate_days = replay(context.sessions, clients, since, candidate, workers, runs, profile_id)
     for day in (*current_days, *candidate_days):
         for call in day.usage:
             context.usage.add(call)

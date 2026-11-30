@@ -20,9 +20,10 @@ from brzask.clients.feed_finder import FeedFinder, FoundFeed
 from brzask.clients.feeds import FeedFetcher
 from brzask.clients.http import AddressNotAllowedError
 from brzask.config import get_settings
-from brzask.db.models import Article, SourceOrigin, SubscriptionStatus
+from brzask.db.models import Article, RunKind, SourceOrigin, SubscriptionStatus
 from brzask.log import get_logger
 from brzask.repositories import ProfileArticleRepository, SubscriptionRepository
+from brzask.services.profile_runs import for_each_profile, runnable_profiles
 from brzask.services.runs import RunContext, require_profile
 from brzask.services.sources import propose_source
 from brzask.urls import host_matches, host_of
@@ -177,9 +178,12 @@ def propose_visited(context: RunContext, finder: FindsFeeds) -> None:
 
 
 def run_visited(context: RunContext) -> None:
-    """The visited pipeline with a feed finder of its own."""
+    """The visited pipeline for each profile, with a feed finder of its own."""
+    with context.sessions.begin() as session:
+        profiles = runnable_profiles(session, RunKind.VISITED, context.only_profile_id)
+        session.expunge_all()
     finder = FeedFinder(FeedFetcher.from_settings(get_settings().fetch))
     try:
-        propose_visited(context, finder)
+        for_each_profile(context, profiles, lambda child: propose_visited(child, finder))
     finally:
         finder.close()

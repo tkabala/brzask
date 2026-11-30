@@ -28,7 +28,7 @@ from brzask.prompts import Language
 from brzask.repositories import BriefRepository
 from brzask.repositories.briefs import Brief, Chapter
 from brzask.services.digest.ranking import ChatModel, interest_context
-from brzask.services.runs import RunContext
+from brzask.services.runs import RunContext, require_profile
 
 __all__ = [
     "BRIEF_INPUT_CHARS",
@@ -196,9 +196,9 @@ def write_missing(context: RunContext, llm: ChatModel, language: Language, day: 
     with context.stage("briefs"):
         with context.sessions.begin() as session:
             missing = BriefRepository(session, language.code).missing(
-                since=day - timedelta(days=1), until=day, profile_id=context.profile_id
+                since=day - timedelta(days=1), until=day, profile_id=require_profile(context)
             )
-            interests = interest_context(session, context.profile_id)
+            interests = interest_context(session, require_profile(context))
         for article, content in missing:
             if len(content.text.strip()) < MIN_CHARS:
                 stats["skipped"] += 1

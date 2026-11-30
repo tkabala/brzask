@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, tzinfo
 
 from brzask import prompts
@@ -15,6 +15,7 @@ from brzask.clients.judge import Judge, build_judge
 from brzask.clients.llm import LLMClient
 from brzask.config import get_settings
 from brzask.config.settings import BudgetSettings
+from brzask.db.models import RunKind
 from brzask.log import get_logger
 from brzask.prompts import Language
 from brzask.repositories import ContentRepository, ProfileArticleRepository
@@ -28,12 +29,19 @@ from brzask.services.digest.extraction import (
     content_kind,
     extract_and_embed,
 )
-from brzask.services.digest.pool import Candidate, FeedReader, gather_candidates
+from brzask.services.digest.pool import (
+    Candidate,
+    FeedReader,
+    FetchedFeeds,
+    fetch_feeds,
+    profile_pool,
+)
 from brzask.services.digest.ranking import ChatModel, rank_candidates
 from brzask.services.digest.selection import Pick, select_digest
 from brzask.services.embeddings import active_model
 from brzask.services.pause import paused_until
-from brzask.services.runs import RunContext, SkipRunError
+from brzask.services.profile_runs import for_each_profile, runnable_profiles
+from brzask.services.runs import RunContext, SkipRunError, require_profile
 
 log = get_logger(__name__)
 
@@ -52,30 +60,66 @@ class DigestClients:
 
 
 def build_digest(context: RunContext, clients: DigestClients) -> None:
-    """Build today's digest, skipping when paused or when it exists (unless forced).
+    """Fetch the feeds once, then build today's digest of every profile.
 
-    A forced run on a day that has a digest appends to it, numbering on from
-    the last position. A dry run computes everything and writes nothing.
-    When a spending limit is reached, the pool order replaces the ranking and
-    duplicates are decided without the judge; selection still writes the 7.
-
-    Once the digest is stored, the picks of today and yesterday that lack a
-    brief get one (`briefs.write_missing`), unless the limit is reached. The
-    briefs never fail the run: the digest is already committed.
+    Skipped when paused (unless forced). A profile that has today's digest is
+    skipped, unless forced: a forced run on a day that has a digest appends to
+    it, numbering on from the last position. A dry run computes everything and
+    writes nothing. One profile's failure is recorded in its stats and the
+    others go on; the run fails only when all of them failed.
     """
     now = context.started_at
     day = now.astimezone(clients.timezone).date()
     context.stats["date"] = day.isoformat()
     with context.sessions.begin() as session:
         pause = paused_until(session, now)
-        existing = ProfileArticleRepository(session, context.profile_id).last_digest_position(day)
+        profiles = runnable_profiles(session, RunKind.DIGEST, context.only_profile_id)
+        ids = [profile.id for profile in profiles]
+        languages = {profile.id: profile.language for profile in profiles}
+        session.expunge_all()
+    if pause is not None and not context.force:
+        raise SkipRunError(f"paused until {pause.isoformat()}")
+    if not ids:
+        raise SkipRunError("no profile to run")
+    fetched = fetch_feeds(context, clients.feeds, ids)
+
+    def step(profile_context: RunContext) -> None:
+        language = languages.get(require_profile(profile_context))
+        profile_clients = (
+            replace(clients, language=prompts.language(language)) if language else clients
+        )
+        build_profile_digest(profile_context, profile_clients, fetched, day)
+
+    for_each_profile(context, profiles, step)
+    # The run's budget state is the last profile's: the limit is the instance's.
+    budgets = [p.get("budget") for p in context.stats["profiles"].values() if p.get("budget")]
+    if budgets:
+        context.stats["budget"] = budgets[-1]
+
+
+def build_profile_digest(
+    context: RunContext, clients: DigestClients, fetched: FetchedFeeds, day: date
+) -> None:
+    """Today's digest of the context's profile, from the run's fetch.
+
+    When a spending limit is reached (checked before each profile: the limit
+    is for all of them together), the pool order replaces the ranking and
+    duplicates are decided without the judge; selection still writes the 7.
+
+    Once the digest is stored, the picks of today and yesterday that lack a
+    brief in the profile's language get one (`briefs.write_missing`), unless
+    the limit is reached. The briefs never fail the profile: its digest is
+    already committed.
+    """
+    now = context.started_at
+    profile_id = require_profile(context)
+    with context.sessions.begin() as session:
+        existing = ProfileArticleRepository(session, profile_id).last_digest_position(day)
         budget = (
             check_budget(session, now, clients.budget, clients.timezone)
             if clients.budget is not None
             else None
         )
-    if pause is not None and not context.force:
-        raise SkipRunError(f"paused until {pause.isoformat()}")
     if existing is not None and not context.force:
         raise SkipRunError("today's digest already exists")
     over = False
@@ -89,7 +133,7 @@ def build_digest(context: RunContext, clients: DigestClients) -> None:
                 "LLM budget reached; ranking, dedup judge and briefs skipped", reason=budget.reason
             )
 
-    pool = gather_candidates(context, clients.feeds)
+    pool = profile_pool(context, fetched)
     if not pool:
         raise SkipRunError("no candidates")
     top = rank_candidates(
@@ -103,7 +147,7 @@ def build_digest(context: RunContext, clients: DigestClients) -> None:
 
     if not context.dry_run:
         with context.sessions.begin() as session:
-            articles = ProfileArticleRepository(session, context.profile_id)
+            articles = ProfileArticleRepository(session, profile_id)
             # Read again inside the writing transaction: a forced run appends.
             offset = articles.last_digest_position(day) or 0
             articles.mark_shown(day, [_entry(pick, offset) for pick in picks], shown_at=now)

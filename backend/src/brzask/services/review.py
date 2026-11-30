@@ -11,10 +11,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from brzask.db.models import Source, SourceHealth, Subscription, SubscriptionStatus
+from brzask.db.models import RunKind, Source, SourceHealth, Subscription, SubscriptionStatus
 from brzask.log import get_logger
 from brzask.repositories import SourceRepository, SubscriptionRepository
 from brzask.repositories.sources import SourceStats
+from brzask.services.profile_runs import for_each_profile, runnable_profiles
 from brzask.services.runs import RunContext, require_profile
 from brzask.services.sources import change_status, mark_dead
 
@@ -98,9 +99,13 @@ def evaluate(
 
 
 def review_sources(context: RunContext) -> None:
-    """Mark dead feeds in the catalogue, then review the profile's subscriptions."""
+    """Mark dead feeds in the catalogue, then review each profile's subscriptions."""
     review_catalogue(context)
-    review_subscriptions(context)
+    with context.sessions.begin() as session:
+        profiles = runnable_profiles(session, RunKind.REVIEW, context.only_profile_id)
+        session.expunge_all()
+    if profiles:  # the catalogue was reviewed even when no profile reads a working feed
+        for_each_profile(context, profiles, review_subscriptions)
 
 
 def review_catalogue(context: RunContext) -> None:

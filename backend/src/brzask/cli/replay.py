@@ -12,6 +12,7 @@ from brzask import prompts
 from brzask.cli import common
 from brzask.cli.common import table
 from brzask.config import get_settings
+from brzask.services import profiles
 from brzask.services.replay import (
     DayReplay,
     ReplayConfig,
@@ -47,6 +48,7 @@ def replay_command(
         Path | None, typer.Option("--json", help="Also write every day and pick to this file.")
     ] = None,
     workers: Annotated[int, typer.Option("--workers", min=1, help="Days replayed at once.")] = 4,
+    profile: common.ProfileOption = None,
 ) -> None:
     """Choose past digests again and compare the picks with what was opened.
 
@@ -73,7 +75,13 @@ def replay_command(
         sessions = common.get_read_only_sessions()
         clients = stack.enter_context(settings_clients(sessions, config))
         with common.errors_as_messages():
-            results = replay(sessions, clients, since, config, workers)
+            with sessions() as session:
+                profile_id = (
+                    profiles.profile_by_ref(session, profile).id
+                    if profile is not None
+                    else profiles.only_profile(session).id
+                )
+            results = replay(sessions, clients, since, config, workers, profile_id=profile_id)
 
     _print(results, summarize(results))
     if json_file is not None:

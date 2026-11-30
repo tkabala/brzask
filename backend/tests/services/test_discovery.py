@@ -34,6 +34,7 @@ from brzask.services.discovery import (
     to_candidate,
     unique_sites,
 )
+from brzask.services.profile_runs import ProfilesFailedError
 from brzask.services.runs import SkipRunError
 from tests.factories import Factories, subscription_of
 from tests.services.digest.fakes import NOW, context
@@ -598,8 +599,9 @@ def test_changes_are_recorded_as_the_discovery_pipeline(
 
 
 def test_run_discovery_closes_the_web_search_when_the_run_fails(
-    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+    sessions: sessionmaker[Session], make: Factories, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    make.interest("Rust")
     search = FakeSearch({})
     monkeypatch.setattr(discovery, "build_web_search", lambda settings: search)
 
@@ -608,7 +610,7 @@ def test_run_discovery_closes_the_web_search_when_the_run_fails(
 
     monkeypatch.setattr(discovery, "discover_sources", fail)
 
-    with pytest.raises(RuntimeError, match="judge down"):
+    with pytest.raises(ProfilesFailedError, match="owner/main: RuntimeError: judge down"):
         run_discovery(context(sessions))
 
     assert search.closed
@@ -652,8 +654,9 @@ def test_under_budget_discovery_runs_and_records_the_budget(
 
 
 def test_run_discovery_passes_the_spending_limits_and_time_zone(
-    sessions: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+    sessions: sessionmaker[Session], make: Factories, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    make.interest("Rust")
     monkeypatch.setenv("LLM_BUDGET_MONTHLY_USD", "2")
     monkeypatch.setenv("TZ", "Europe/Warsaw")
     monkeypatch.setattr(discovery, "build_web_search", lambda settings: FakeSearch({}))

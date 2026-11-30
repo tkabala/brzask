@@ -183,15 +183,15 @@ def test_review_mutes_and_marks_dead_with_a_change_log_entry(
         (ACTOR, "source.dead", ChangeStatus.APPLIED, {"status": "dead"})
     ]
     # The dead feed left the profile's review once the catalogue marked it.
-    assert run.stats["sources"] == 2
-    assert run.stats["decisions"] == {
+    assert run.stats["profiles"]["owner/main"]["sources"] == 2
+    assert run.stats["profiles"]["owner/main"]["decisions"] == {
         "keep": 1,
         "probation": 0,
         "quiet": 0,
         "mute": 1,
         "dead": 0,
     }
-    assert [entry["name"] for entry in run.stats["muted"]] == ["Chatty"]
+    assert [entry["name"] for entry in run.stats["profiles"]["owner/main"]["muted"]] == ["Chatty"]
     assert [entry["name"] for entry in run.stats["dead"]] == ["Gone"]
 
 
@@ -209,8 +209,8 @@ def test_a_dry_run_changes_nothing(
         subscription_of(session, quiet).view_status,
         subscription_of(session, gone).view_status,
     ) == (SourceStatus.ACTIVE, SourceStatus.ACTIVE)
-    assert run.stats["decisions"]["dead"] == 1
-    assert run.stats["quiet"] == [quiet.name]
+    assert run.stats["profiles"]["owner/main"]["decisions"]["dead"] == 1
+    assert run.stats["profiles"]["owner/main"]["quiet"] == [quiet.name]
 
 
 def test_enabling_a_dead_source_gives_it_a_fresh_start(

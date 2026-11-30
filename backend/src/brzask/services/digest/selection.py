@@ -15,7 +15,7 @@ from brzask.log import get_logger
 from brzask.prompts import Language
 from brzask.services.digest.pool import Candidate
 from brzask.services.digest.ranking import ChatModel, interest_context
-from brzask.services.runs import RunContext
+from brzask.services.runs import RunContext, require_profile
 
 log = get_logger(__name__)
 
@@ -144,7 +144,7 @@ def select_digest(
     asks for exactly `size`.
     """
     with context.sessions.begin() as session:
-        interests = interest_context(session, context.profile_id)
+        interests = interest_context(session, require_profile(context))
     topics = [interest["topic"] for interest in interests]
     prompt = selection_prompt(candidates, interests, language, size)
     with context.stage("selection"):

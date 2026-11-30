@@ -166,3 +166,14 @@ def test_buckets_cover_measured_digest_durations() -> None:
     assert list(DURATION_BUCKETS) == sorted(DURATION_BUCKETS)
     assert DURATION_BUCKETS[0] <= 1 and DURATION_BUCKETS[-1] >= 3600
     assert sum(113 <= bucket <= 555 for bucket in DURATION_BUCKETS) >= 2
+
+
+def test_measurements_carry_the_profile() -> None:
+    stats = {"profiles": {"owner/main": DIGEST_STATS, "anna/main": DIGEST_STATS}}
+
+    points = measurements(run(stats=stats))
+
+    profiles = {
+        dict(p.attributes).get("profile") for p in points if p.name == "brzask.digest.articles"
+    }
+    assert profiles == {"owner/main", "anna/main"}

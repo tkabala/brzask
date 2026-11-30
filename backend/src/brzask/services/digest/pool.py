@@ -5,7 +5,7 @@ no digest has shown yet, without stale entries and links already shown. The
 pool is capped, taking sources in turns so one chatty feed cannot fill it.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -13,11 +13,16 @@ from typing import Protocol
 from sqlalchemy.orm import Session
 
 from brzask.clients.feeds import FeedEntry, FeedRequest, FeedResult, FetchStatus
-from brzask.db.models import Article, Source, SourceKind
+from brzask.db.models import Article, Source, SourceKind, SourceStatus
 from brzask.log import get_logger
-from brzask.repositories import ArticleRepository, ProfileArticleRepository, SourceRepository
+from brzask.repositories import (
+    ArticleRepository,
+    ProfileArticleRepository,
+    SourceRepository,
+    SubscriptionRepository,
+)
 from brzask.repositories.articles import NewArticle
-from brzask.services.runs import RunContext
+from brzask.services.runs import RunContext, require_profile
 from brzask.services.sources import is_release_feed, move_source
 
 log = get_logger(__name__)
@@ -206,36 +211,79 @@ def take_in_turns(candidates: Iterable[Candidate], cap: int = POOL_CAP) -> list[
     return picked
 
 
-def gather_candidates(context: RunContext, fetcher: FeedReader) -> list[Candidate]:
-    """Fetch the active feeds and build the day's pool.
+@dataclass(frozen=True, slots=True)
+class FetchedFeeds:
+    """One run's fetch of every feed some profile reads, kept for each profile's pool."""
 
-    Outside a dry run, records each source's fetch outcome and validators and
-    stores the pool, so later stages can update candidates by article ID.
-    Only the pool is stored: entries cut by the cap come back with the next
-    change to their feed.
+    sources: dict[int, FeedSource]
+    results: dict[int, FeedResult]  # by source ID
+
+
+def fetch_feeds(
+    context: RunContext, fetcher: FeedReader, profile_ids: Collection[int]
+) -> FetchedFeeds:
+    """Fetch, once, every working feed with an active subscription in `profile_ids`.
+
+    Fetches are conditional, so a second fetch in the same run would mostly
+    answer "not modified" with no entries: every profile's pool is built from
+    this one. Outside a dry run, records each source's fetch outcome and
+    validators.
     """
     now = context.started_at
     with context.sessions.begin() as session:
         sources = {
             source.id: FeedSource.of(source)
-            for source in SourceRepository(session).fetched([context.profile_id])
+            for source in SourceRepository(session).fetched(profile_ids)
         }
-        articles = ProfileArticleRepository(session, context.profile_id)
+    feeds = list(sources.values())
+    with context.stage("fetch"):
+        results = fetcher.fetch_all(
+            [FeedRequest(feed.url, feed.etag, feed.last_modified) for feed in feeds]
+        )
+    if not context.dry_run:
+        with context.sessions.begin() as session:
+            _record_fetches(session, feeds, results, now)
+    context.stats["fetch"] = {
+        "sources": len(feeds),
+        "not_modified": sum(result.status is FetchStatus.NOT_MODIFIED for result in results),
+        "failed": sum(result.status is FetchStatus.FAILED for result in results),
+    }
+    log.info("feeds fetched", **context.stats["fetch"])
+    return FetchedFeeds(
+        sources=sources,
+        results={feed.id: result for feed, result in zip(feeds, results, strict=True)},
+    )
+
+
+def profile_pool(context: RunContext, fetched: FetchedFeeds) -> list[Candidate]:
+    """The day's pool of the context's profile, from the feeds it reads.
+
+    Outside a dry run, stores the pool (articles already stored by another
+    profile's pool keep their row) and enters it into the profile, so later
+    stages can update candidates by article ID. Only the pool is stored:
+    entries cut by the cap come back with the next change to their feed.
+    """
+    now = context.started_at
+    profile_id = require_profile(context)
+    with context.sessions.begin() as session:
+        read = {
+            sub.source_id
+            for sub in SubscriptionRepository(session, profile_id).find(SourceStatus.ACTIVE)
+        }
+        sources = {
+            source_id: fetched.sources[source_id] for source_id in read & fetched.sources.keys()
+        }
+        articles = ProfileArticleRepository(session, profile_id)
         # A repeat of a shown article is as good as shown: the same link from a
         # feed must not take a ranking slot only to be dropped again.
         shown_links = articles.shown_links() | articles.repeat_links()
         carried, source_inactive = carried_candidates(
             [row.article for row in articles.carry_over(now - CARRY_OVER)], sources
         )
-
-    feeds = list(sources.values())
-    with context.stage("fetch"):
-        results = fetcher.fetch_all(
-            [FeedRequest(feed.url, feed.etag, feed.last_modified) for feed in feeds]
-        )
+    results = [fetched.results[source_id] for source_id in sources]
     fresh = [
         candidate
-        for feed, result in zip(feeds, results, strict=True)
+        for feed, result in zip(sources.values(), results, strict=True)
         for candidate in fresh_candidates(feed, result.entries)
     ]
     candidates, counts = filter_candidates(fresh, carried, shown_links, now)
@@ -243,13 +291,12 @@ def gather_candidates(context: RunContext, fetcher: FeedReader) -> list[Candidat
 
     if not context.dry_run:
         with context.sessions.begin() as session:
-            _record_fetches(session, feeds, results, now)
             ids = ArticleRepository(session).add_new([_new_article(c) for c in pool])
-            ProfileArticleRepository(session, context.profile_id).ensure_seen(ids.values())
+            ProfileArticleRepository(session, profile_id).ensure_seen(ids.values())
         pool = [replace(candidate, article_id=ids[candidate.link]) for candidate in pool]
 
     context.stats["pool"] = {
-        "sources": len(feeds),
+        "sources": len(sources),
         "not_modified": sum(result.status is FetchStatus.NOT_MODIFIED for result in results),
         "failed": sum(result.status is FetchStatus.FAILED for result in results),
         **asdict(replace(counts, source_inactive=source_inactive)),
@@ -258,6 +305,11 @@ def gather_candidates(context: RunContext, fetcher: FeedReader) -> list[Candidat
     }
     log.info("candidate pool built", **context.stats["pool"])
     return pool
+
+
+def gather_candidates(context: RunContext, fetcher: FeedReader) -> list[Candidate]:
+    """Fetch the feeds of the context's profile and build its pool."""
+    return profile_pool(context, fetch_feeds(context, fetcher, [require_profile(context)]))
 
 
 def _snippet(text: str | None) -> str | None:

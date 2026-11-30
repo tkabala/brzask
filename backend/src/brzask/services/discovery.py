@@ -39,11 +39,12 @@ from brzask.clients.web_search import WebSearch, WebSearchError, build_web_searc
 from brzask.concurrency import ContextThreadPoolExecutor
 from brzask.config import get_settings
 from brzask.config.settings import BudgetSettings
-from brzask.db.models import SourceOrigin, SubscriptionStatus
+from brzask.db.models import RunKind, SourceOrigin, SubscriptionStatus
 from brzask.log import get_logger
 from brzask.repositories import ArticleRepository, SourceRepository, SubscriptionRepository
 from brzask.services.budget import check_budget
 from brzask.services.digest.ranking import interest_context
+from brzask.services.profile_runs import for_each_profile, runnable_profiles
 from brzask.services.runs import RunContext, SkipRunError, require_profile
 from brzask.services.sources import propose_source
 from brzask.services.visited import FindsFeeds, known_hosts
@@ -445,14 +446,21 @@ def run_discovery(context: RunContext) -> None:
     finder = FeedFinder(FeedFetcher.from_settings(settings.fetch))
     judge = build_judge(settings)
     search = build_web_search(settings)
+    with context.sessions.begin() as session:
+        profiles = runnable_profiles(session, RunKind.DISCOVERY, context.only_profile_id)
+        session.expunge_all()
     try:
-        discover_sources(
+        for_each_profile(
             context,
-            search,
-            finder,
-            judge,
-            budget=settings.budget,
-            timezone=settings.scheduler.timezone,
+            profiles,
+            lambda child: discover_sources(
+                child,
+                search,
+                finder,
+                judge,
+                budget=settings.budget,
+                timezone=settings.scheduler.timezone,
+            ),
         )
     finally:
         finder.close()

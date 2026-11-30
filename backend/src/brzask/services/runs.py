@@ -16,7 +16,7 @@ import uuid
 import zlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum
 from functools import cache
@@ -34,7 +34,6 @@ from brzask.log import get_logger, logged_run
 from brzask.repositories import RunRepository
 from brzask.services.errors import NotFoundError, ServiceError
 from brzask.services.notify import Notifier, message_after_run, notifier_from_settings
-from brzask.services.profiles import default_profile
 from brzask.services.run_metrics import RunInstruments
 from brzask.telemetry import tracer
 
@@ -57,13 +56,21 @@ class RunContext:
     kind: RunKind
     started_at: datetime
     sessions: sessionmaker[Session]
-    profile_id: int  # the profile the run reads and writes
+    # The profile a per-profile step reads and writes; None in the shared part of a run.
+    profile_id: int | None = None
+    # The only profile the run is for (`--profile`); None: every profile.
+    only_profile_id: int | None = None
     dry_run: bool = False  # compute everything, write nothing but the run row
     force: bool = False  # run even when paused or already done today
     stats: dict[str, Any] = field(default_factory=dict)
     timings: dict[str, int] = field(default_factory=dict)
     usage: UsageMeter = field(default_factory=UsageMeter)  # pass to LLM and embedding calls
     instruments: RunInstruments | None = None  # where the finished run is measured
+
+    def for_profile(self, profile_id: int) -> "RunContext":
+        """The same run, for one profile: its own stats, timings and usage (also counted
+        in the run's)."""
+        return replace(self, profile_id=profile_id, stats={}, timings={}, usage=self.usage.child())
 
     @contextmanager
     def stage(self, name: str) -> Iterator[None]:
@@ -149,8 +156,12 @@ def run_pipeline(
     run_id: uuid.UUID | None = None,
     started: threading.Event | None = None,
     started_by: str | None = None,
+    profile_id: int | None = None,
 ) -> Run:
     """Run one pipeline and return its finished run row.
+
+    `profile_id` runs it for that profile only (the shared steps still run);
+    by default it runs for every profile.
 
     `run_id` lets a caller that starts the run in the background know its ID
     beforehand; `started` is set once the run's row is committed. `started_by`
@@ -184,21 +195,24 @@ def run_pipeline(
         },
     )
     with logged_run(kind.value, str(run_id)), span, lock as acquired:
-        with sessions() as session:
-            profile_id = default_profile(session).id
         context = RunContext(
             run_id=run_id,
             kind=kind,
             started_at=datetime.now(UTC),
             sessions=sessions,
-            profile_id=profile_id,
+            only_profile_id=profile_id,
             dry_run=dry_run,
             force=force,
             instruments=instruments,
         )
         with sessions.begin() as session:
             RunRepository(session).start(
-                run_id, kind, context.started_at, dry_run=dry_run, started_by=started_by
+                run_id,
+                kind,
+                context.started_at,
+                dry_run=dry_run,
+                started_by=started_by,
+                profile_id=profile_id,
             )
         if started is not None:
             started.set()

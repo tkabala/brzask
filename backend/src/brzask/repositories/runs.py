@@ -28,9 +28,15 @@ class RunRepository:
         *,
         dry_run: bool = False,
         started_by: str | None = None,
+        profile_id: int | None = None,
     ) -> Run:
         run = Run(
-            id=run_id, kind=kind, started_at=started_at, dry_run=dry_run, started_by=started_by
+            id=run_id,
+            kind=kind,
+            started_at=started_at,
+            dry_run=dry_run,
+            started_by=started_by,
+            profile_id=profile_id,
         )
         self.session.add(run)
         self.session.flush()

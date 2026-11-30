@@ -24,7 +24,7 @@ from brzask.repositories import InterestRepository, ProfileArticleRepository
 from brzask.repositories.articles import OpenedArticle
 from brzask.services.digest import scoring
 from brzask.services.digest.pool import Candidate
-from brzask.services.runs import RunContext
+from brzask.services.runs import RunContext, require_profile
 
 log = get_logger(__name__)
 
@@ -184,8 +184,8 @@ def rank_candidates(
         return []
     since = context.started_at - OPENS_WINDOW
     with context.sessions.begin() as session:
-        interests = interest_context(session, context.profile_id)
-        opens = ProfileArticleRepository(session, context.profile_id).recent_opens(
+        interests = interest_context(session, require_profile(context))
+        opens = ProfileArticleRepository(session, require_profile(context)).recent_opens(
             since, OPENS_LIMIT, before=context.started_at
         )
 
@@ -229,7 +229,7 @@ def rank_candidates(
             c.article_id: c.rank for c in top if c.article_id is not None and c.rank is not None
         }
         with context.sessions.begin() as session:
-            ProfileArticleRepository(session, context.profile_id).set_ranks(ranks)
+            ProfileArticleRepository(session, require_profile(context)).set_ranks(ranks)
 
     context.stats["ranking"] = {
         **stats,

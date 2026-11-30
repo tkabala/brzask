@@ -46,6 +46,14 @@ def brief_language(session: Session, profile_id: int) -> str:
     return language or get_settings().digest.language
 
 
+def only_profile(session: Session) -> Profile:
+    """The profile, when the instance has one; with several, a person must choose."""
+    count = session.scalar(select(func.count()).select_from(Profile)) or 0
+    if count > 1:
+        raise ServiceError("several profiles: pass --profile <user>/<slug>")
+    return default_profile(session)
+
+
 def label(profile: Profile) -> str:
     """How logs, stats and the command line name a profile: `<user name>/<slug>`."""
     return f"{profile.user.username}/{profile.slug}"

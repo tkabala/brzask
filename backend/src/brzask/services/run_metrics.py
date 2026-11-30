@@ -81,7 +81,13 @@ def measurements(run: Run) -> list[Point]:
             points.append(Point(STAGE_DURATION, value / 1000, {**base, "stage": str(stage)}))
     points.extend(_usage_points(_mapping(run.stats.get("usage")), base))
     if run.kind is RunKind.DIGEST:
-        points.extend(_article_points(run.stats, base))
+        profiles = _mapping(run.stats.get("profiles"))
+        # Each profile's counts, told apart by `profile`; runs from before profiles
+        # kept them at the top.
+        for name, stats in profiles.items():
+            points.extend(_article_points(_mapping(stats), {**base, "profile": str(name)}))
+        if not profiles:
+            points.extend(_article_points(run.stats, base))
     return points
 
 
