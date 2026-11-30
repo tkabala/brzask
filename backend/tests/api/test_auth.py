@@ -195,9 +195,13 @@ def test_forged_cookie(client: TestClient) -> None:
 def test_open_links_are_signed(client: TestClient, make: Factories, session: Session) -> None:
     article = make.article(link="https://news.example/a", digest_date=date(2026, 10, 21))
     session.commit()
-    signed = f"/open?id={article.id}&sig={link_signature(SECRET, article.id)}"
+    main = make.default_profile().id
+    sig = link_signature(SECRET, article.id, profile_id=main)
+    signed = f"/open?p={main}&id={article.id}&sig={sig}"
+    old = f"/open?id={article.id}&sig={link_signature(SECRET, article.id)}"
 
-    # From a feed reader: no session, a signed link.
+    # From a feed reader: no session, a signed link; one from before profiles too.
+    assert client.get(old).status_code == 302
     assert client.get(signed).status_code == 302
     assert client.get(f"/open?id={article.id}").status_code == 401
     assert client.get(f"/open?id={article.id}&sig=0123456789abcdef").status_code == 401
@@ -205,7 +209,7 @@ def test_open_links_are_signed(client: TestClient, make: Factories, session: Ses
 
     log_in(client)
     assert client.get(f"/open?id={article.id}").status_code == 302  # a session is enough
-    digest = client.get("/api/v1/digests/2026-10-21").json()
+    digest = client.get("/api/v1/profiles/main/digests/2026-10-21").json()
     assert digest["articles"][0]["open_url"] == signed
 
 
@@ -553,7 +557,9 @@ def test_a_disabled_users_session_stops_working(client: TestClient, session: Ses
 def test_changes_are_recorded_as_the_user(client: TestClient, session: Session) -> None:
     csrf = log_in(client)
 
-    response = client.post("/api/v1/interests", json={"topic": "AI"}, headers={CSRF_HEADER: csrf})
+    response = client.post(
+        "/api/v1/profiles/main/interests", json={"topic": "AI"}, headers={CSRF_HEADER: csrf}
+    )
 
     assert response.status_code == 201, response.text
     change = session.scalars(select(Change).where(Change.action == "interest.add")).one()

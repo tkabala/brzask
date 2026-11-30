@@ -113,6 +113,12 @@ class Factories:
             Profile(user_id=owner.id, slug=slug or f"p{n}", name=name or f"Profile {n}", **fields)
         )
 
+    def default_profile_of(self, user: User) -> Profile:
+        """`user`'s `main`."""
+        return self.session.scalars(
+            select(Profile).where(Profile.user_id == user.id, Profile.slug == "main")
+        ).one()
+
     def default_profile(self) -> Profile:
         """The owner's `main`: the profile pipelines and the API act in by default."""
         owner = self.owner()

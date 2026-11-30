@@ -43,6 +43,7 @@ from brzask.api import (
     metrics,
     opens,
     problems,
+    profiles,
     runs,
     search,
     security,
@@ -52,6 +53,7 @@ from brzask.api import (
 )
 from brzask.api.auth import Auth, require_admin, require_user
 from brzask.api.clients import ApiClients
+from brzask.api.profiles import get_current_profile
 from brzask.config import get_settings
 from brzask.config.settings import AuthSettings, ServerSettings
 from brzask.db.models import RunKind, UserRole
@@ -170,25 +172,31 @@ def create_app(
         )
     problems.install(app)
 
-    api = APIRouter(
+    # What one profile reads and changes; a profile of anybody else is a 404.
+    profile_api = APIRouter(
+        prefix=f"{API_PREFIX}/profiles/{{slug}}",
+        dependencies=[Depends(require_user), Depends(get_current_profile)],
+        responses=problems.responses(HTTPStatus.UNAUTHORIZED, HTTPStatus.NOT_FOUND),
+    )
+    for module in (digests, articles, deep_dives, conversations, search, interests):
+        profile_api.include_router(module.router)
+    # Shared by every profile: the sources, the pipelines and their history.
+    admin_api = APIRouter(
         prefix=API_PREFIX,
         dependencies=[Depends(require_user), Depends(require_admin)],
         responses=problems.responses(HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN),
     )
-    for module in (
-        digests,
-        articles,
-        deep_dives,
-        conversations,
-        search,
-        sources,
-        interests,
-        changes,
-        runs,
-        status,
-    ):
-        api.include_router(module.router)
-    app.include_router(api)
+    for module in (sources, changes, runs, status):
+        admin_api.include_router(module.router)
+    me_api = APIRouter(
+        prefix=API_PREFIX,
+        dependencies=[Depends(require_user)],
+        responses=problems.responses(HTTPStatus.UNAUTHORIZED),
+    )
+    me_api.include_router(profiles.router)
+    app.include_router(profile_api)
+    app.include_router(admin_api)
+    app.include_router(me_api)
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(opens.router)
     app.include_router(feed.router)

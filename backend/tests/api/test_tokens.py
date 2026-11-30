@@ -45,7 +45,7 @@ def test_read_token_reads_but_cannot_change(
     assert client.get("/api/v1/sources", headers=headers).status_code == 200
     for method, url, body in [
         ("PATCH", f"/api/v1/sources/{source.id}", {"name": "x"}),
-        ("POST", "/api/v1/interests", {"topic": "x"}),
+        ("POST", "/api/v1/profiles/main/interests", {"topic": "x"}),
         ("PUT", "/api/v1/pause", {"until": "2099-01-01T00:00:00Z"}),
         ("DELETE", "/api/v1/pause", None),
     ]:

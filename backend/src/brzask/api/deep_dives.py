@@ -10,8 +10,9 @@ from pydantic import BaseModel, Field, StringConstraints
 from brzask import prompts
 from brzask.api import problems
 from brzask.api.auth import AuthConfig
-from brzask.api.deps import CurrentProfile, DbSession, Id
+from brzask.api.deps import DbSession, Id
 from brzask.api.pagination import DEFAULT_LIMIT, CursorParam, Limit, decode_cursor, page
+from brzask.api.profiles import CurrentProfile
 from brzask.config import get_settings
 from brzask.db.models import DeepDive, DeepDiveStatus
 from brzask.repositories import ConversationRepository, DeepDiveRepository
@@ -216,7 +217,7 @@ def get_dive(
                 url=source["url"],
                 title=source["title"],
                 origin=source["origin"],
-                open_url=config.open_url(source["article_id"])
+                open_url=config.open_url(profile.id, source["article_id"])
                 if source["origin"] == "archive" and source.get("article_id")
                 else None,
             )

@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field
 from brzask.api import problems
 from brzask.api.articles import ArticleOut
 from brzask.api.auth import AuthConfig
-from brzask.api.deps import NO_NUL, Clients, CurrentProfile, DbSession
+from brzask.api.deps import NO_NUL, Clients, DbSession
+from brzask.api.profiles import CurrentProfile
 from brzask.config import get_settings
 from brzask.services import digests
 from brzask.services.embeddings import active_model

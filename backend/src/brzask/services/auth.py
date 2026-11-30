@@ -75,20 +75,31 @@ def same_token(expected: str, sent: str | None) -> bool:
     return sent is not None and hmac.compare_digest(expected.encode(), sent.encode())
 
 
-def link_signature(secret: str, article_id: int, t: int | None = None) -> str:
+def link_signature(
+    secret: str, article_id: int, t: int | None = None, *, profile_id: int | None = None
+) -> str:
     """Signs `/open` links; 16 hex characters are 64 bits, plenty against guessing.
 
     A link to a moment of a video signs the second too, so the signature of one
-    link opens neither another moment nor the plain link.
+    link opens neither another moment nor the plain link. The profile the open
+    is recorded in is signed too; links signed without one record in the
+    default profile.
     """
     value = str(article_id) if t is None else f"{article_id}:{t}"
+    if profile_id is not None:
+        value = f"{profile_id}:{value}"
     return _sign(secret, "open", value)[:16]
 
 
 def link_signature_matches(
-    secret: str, article_id: int, sent: str | None, t: int | None = None
+    secret: str,
+    article_id: int,
+    sent: str | None,
+    t: int | None = None,
+    *,
+    profile_id: int | None = None,
 ) -> bool:
-    return same_token(link_signature(secret, article_id, t), sent)
+    return same_token(link_signature(secret, article_id, t, profile_id=profile_id), sent)
 
 
 def is_trusted(peer: str | None, proxies: Sequence[IPv4Network | IPv6Network]) -> bool:

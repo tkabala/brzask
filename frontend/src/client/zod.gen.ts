@@ -380,6 +380,14 @@ export const zNewPause = z.object({
 });
 
 /**
+ * NewProfile
+ */
+export const zNewProfile = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),
+    name: z.string().min(1).max(100)
+});
+
+/**
  * NewSource
  */
 export const zNewSource = z.object({
@@ -420,6 +428,23 @@ export const zProblem = z.object({
     detail: z.string().nullish().default(null),
     instance: z.string().nullish().default(null),
     errors: z.array(zFieldError).nullish().default(null)
+});
+
+/**
+ * ProfileChange
+ */
+export const zProfileChange = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/).nullish(),
+    name: z.string().min(1).max(100).nullish()
+});
+
+/**
+ * ProfileOut
+ */
+export const zProfileOut = z.object({
+    slug: z.string(),
+    name: z.string(),
+    language: z.string().nullable()
 });
 
 /**
@@ -710,6 +735,24 @@ export const zStatusOut = z.object({
     embeddings: z.record(z.string(), z.int())
 });
 
+/**
+ * UserRole
+ */
+export const zUserRole = z.enum(['admin', 'member']);
+
+/**
+ * MeOut
+ */
+export const zMeOut = z.object({
+    user: z.string(),
+    role: zUserRole,
+    profiles: z.array(zProfileOut)
+});
+
+export const zListDigestsPath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
 export const zListDigestsQuery = z.object({
     limit: z.int().gte(1).lte(200).optional().default(50),
     cursor: z.string().nullish()
@@ -720,13 +763,18 @@ export const zListDigestsQuery = z.object({
  */
 export const zListDigestsResponse = zPageDigestDayOut;
 
+export const zGetTodayDigestPath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
 /**
  * Successful Response
  */
 export const zGetTodayDigestResponse = zDigestOut;
 
 export const zGetDigestPath = z.object({
-    day: z.iso.date()
+    day: z.iso.date(),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -735,7 +783,8 @@ export const zGetDigestPath = z.object({
 export const zGetDigestResponse = zDigestOut;
 
 export const zGetArticlePath = z.object({
-    article_id: z.int().gte(1).lte(9007199254740991)
+    article_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -744,7 +793,8 @@ export const zGetArticlePath = z.object({
 export const zGetArticleResponse = zArticleOut;
 
 export const zGetBriefPath = z.object({
-    article_id: z.int().gte(1).lte(9007199254740991)
+    article_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -753,7 +803,8 @@ export const zGetBriefPath = z.object({
 export const zGetBriefResponse = zBriefOut;
 
 export const zRecordBriefOpenPath = z.object({
-    article_id: z.int().gte(1).lte(9007199254740991)
+    article_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -762,7 +813,8 @@ export const zRecordBriefOpenPath = z.object({
 export const zRecordBriefOpenResponse = z.void();
 
 export const zGetArticleRankingPath = z.object({
-    article_id: z.int().gte(1).lte(9007199254740991)
+    article_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -771,7 +823,8 @@ export const zGetArticleRankingPath = z.object({
 export const zGetArticleRankingResponse = zRankingOut;
 
 export const zListArticleDivesPath = z.object({
-    article_id: z.int().gte(1).lte(9007199254740991)
+    article_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -782,13 +835,18 @@ export const zListArticleDivesResponse = zArticleDeepDives;
 export const zStartDiveBody = zDeepDiveRequest;
 
 export const zStartDivePath = z.object({
-    article_id: z.int().gte(1).lte(9007199254740991)
+    article_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
  * Successful Response
  */
 export const zStartDiveResponse = zDeepDiveRef;
+
+export const zListDivesPath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
 
 export const zListDivesQuery = z.object({
     limit: z.int().gte(1).lte(200).optional().default(50),
@@ -801,7 +859,8 @@ export const zListDivesQuery = z.object({
 export const zListDivesResponse = zDeepDiveList;
 
 export const zGetDivePath = z.object({
-    dive_id: z.int().gte(1).lte(9007199254740991)
+    dive_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -810,7 +869,8 @@ export const zGetDivePath = z.object({
 export const zGetDiveResponse = zDeepDiveOut;
 
 export const zReadDivePath = z.object({
-    dive_id: z.int().gte(1).lte(9007199254740991)
+    dive_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -819,7 +879,8 @@ export const zReadDivePath = z.object({
 export const zReadDiveResponse = z.void();
 
 export const zRetryDivePath = z.object({
-    dive_id: z.int().gte(1).lte(9007199254740991)
+    dive_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -828,7 +889,8 @@ export const zRetryDivePath = z.object({
 export const zRetryDiveResponse = zDeepDiveRef;
 
 export const zDiveMarkdownPath = z.object({
-    dive_id: z.int().gte(1).lte(9007199254740991)
+    dive_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -837,7 +899,8 @@ export const zDiveMarkdownPath = z.object({
 export const zDiveMarkdownResponse = z.string();
 
 export const zGetConversationPath = z.object({
-    article_id: z.int().gte(1).lte(9007199254740991)
+    article_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -848,7 +911,8 @@ export const zGetConversationResponse = zConversationOut;
 export const zAskQuestionBody = zAskRequest;
 
 export const zAskQuestionPath = z.object({
-    article_id: z.int().gte(1).lte(9007199254740991)
+    article_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -857,7 +921,8 @@ export const zAskQuestionPath = z.object({
 export const zAskQuestionResponse = zAskResult;
 
 export const zRetryAnswerPath = z.object({
-    message_id: z.int().gte(1).lte(9007199254740991)
+    message_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -866,7 +931,8 @@ export const zRetryAnswerPath = z.object({
 export const zRetryAnswerResponse = zConversationMessageOut;
 
 export const zSearchAnswerPath = z.object({
-    message_id: z.int().gte(1).lte(9007199254740991)
+    message_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
@@ -875,13 +941,18 @@ export const zSearchAnswerPath = z.object({
 export const zSearchAnswerResponse = zConversationMessageOut;
 
 export const zConversationMarkdownPath = z.object({
-    article_id: z.int().gte(1).lte(9007199254740991)
+    article_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 });
 
 /**
  * Successful Response
  */
 export const zConversationMarkdownResponse = z.string();
+
+export const zSearchPath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
 
 export const zSearchQuery = z.object({
     q: z.string().min(1).max(500).regex(/^[^\x00]*$/),
@@ -892,6 +963,54 @@ export const zSearchQuery = z.object({
  * Successful Response
  */
 export const zSearchResponse = zSearchResults;
+
+export const zListInterestsPath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
+export const zListInterestsQuery = z.object({
+    active_only: z.boolean().optional().default(false)
+});
+
+/**
+ * Response List Interests
+ *
+ * Successful Response
+ */
+export const zListInterestsResponse = z.array(zInterestOut);
+
+export const zAddInterestBody = zNewInterest;
+
+export const zAddInterestPath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
+/**
+ * Successful Response
+ */
+export const zAddInterestResponse = zInterestOut;
+
+export const zGetInterestPath = z.object({
+    interest_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
+/**
+ * Successful Response
+ */
+export const zGetInterestResponse = zInterestOut;
+
+export const zChangeInterestBody = zInterestChange;
+
+export const zChangeInterestPath = z.object({
+    interest_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
+/**
+ * Successful Response
+ */
+export const zChangeInterestResponse = zInterestOut;
 
 export const zListSourcesQuery = z.object({
     status: z.array(zSourceStatus).nullish(),
@@ -941,44 +1060,6 @@ export const zChangeSourcePath = z.object({
  * Successful Response
  */
 export const zChangeSourceResponse = zSourceOut;
-
-export const zListInterestsQuery = z.object({
-    active_only: z.boolean().optional().default(false)
-});
-
-/**
- * Response List Interests
- *
- * Successful Response
- */
-export const zListInterestsResponse = z.array(zInterestOut);
-
-export const zAddInterestBody = zNewInterest;
-
-/**
- * Successful Response
- */
-export const zAddInterestResponse = zInterestOut;
-
-export const zGetInterestPath = z.object({
-    interest_id: z.int().gte(1).lte(9007199254740991)
-});
-
-/**
- * Successful Response
- */
-export const zGetInterestResponse = zInterestOut;
-
-export const zChangeInterestBody = zInterestChange;
-
-export const zChangeInterestPath = z.object({
-    interest_id: z.int().gte(1).lte(9007199254740991)
-});
-
-/**
- * Successful Response
- */
-export const zChangeInterestResponse = zInterestOut;
 
 export const zListChangesQuery = z.object({
     status: z.literal('proposed').optional().default('proposed')
@@ -1051,6 +1132,38 @@ export const zSetPauseBody = zNewPause;
  */
 export const zSetPauseResponse = zPause;
 
+/**
+ * Successful Response
+ */
+export const zGetMeResponse = zMeOut;
+
+export const zCreateProfileBody = zNewProfile;
+
+/**
+ * Successful Response
+ */
+export const zCreateProfileResponse = zProfileOut;
+
+export const zDeleteProfilePath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
+/**
+ * Successful Response
+ */
+export const zDeleteProfileResponse = z.void();
+
+export const zChangeProfileBody = zProfileChange;
+
+export const zChangeProfilePath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
+/**
+ * Successful Response
+ */
+export const zChangeProfileResponse = zProfileOut;
+
 export const zLoginBody = zCredentials;
 
 /**
@@ -1070,6 +1183,7 @@ export const zGetSessionStateResponse = zSessionOut;
 
 export const zOpenLinkQuery = z.object({
     id: z.int().gte(1).lte(9007199254740991),
+    p: z.int().gte(1).lte(9007199254740991).nullish(),
     t: z.int().gte(0).lte(86400).nullish(),
     sig: z.string().max(64).regex(/^[^\x00]*$/).nullish()
 });

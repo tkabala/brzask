@@ -924,6 +924,23 @@ export type KnownSource = {
 };
 
 /**
+ * MeOut
+ */
+export type MeOut = {
+    /**
+     * User
+     */
+    user: string;
+    role: UserRole;
+    /**
+     * Profiles
+     *
+     * In their order; the first is the default.
+     */
+    profiles: Array<ProfileOut>;
+};
+
+/**
  * MessageRole
  */
 export type MessageRole = 'user' | 'assistant';
@@ -965,6 +982,20 @@ export type NewPause = {
      * When the digest resumes; with a time zone.
      */
     until: string;
+};
+
+/**
+ * NewProfile
+ */
+export type NewProfile = {
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -1129,6 +1160,40 @@ export type Problem = {
      * Invalid fields (status 422).
      */
     errors?: Array<FieldError> | null;
+};
+
+/**
+ * ProfileChange
+ */
+export type ProfileChange = {
+    /**
+     * Slug
+     */
+    slug?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+};
+
+/**
+ * ProfileOut
+ */
+export type ProfileOut = {
+    /**
+     * Slug
+     */
+    slug: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Language
+     *
+     * Digest language; null follows the instance's.
+     */
+    language: string | null;
 };
 
 /**
@@ -1547,9 +1612,21 @@ export type StatusOut = {
     };
 };
 
+/**
+ * UserRole
+ */
+export type UserRole = 'admin' | 'member';
+
 export type ListDigestsData = {
     body?: never;
-    path?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
     query?: {
         /**
          * Limit
@@ -1564,7 +1641,7 @@ export type ListDigestsData = {
          */
         cursor?: string | null;
     };
-    url: '/api/v1/digests';
+    url: '/api/v1/profiles/{slug}/digests';
 };
 
 export type ListDigestsErrors = {
@@ -1577,9 +1654,9 @@ export type ListDigestsErrors = {
      */
     401: unknown;
     /**
-     * Forbidden
+     * Not Found
      */
-    403: unknown;
+    404: unknown;
     /**
      * Unprocessable Content
      */
@@ -1599,9 +1676,16 @@ export type ListDigestsResponse = ListDigestsResponses[keyof ListDigestsResponse
 
 export type GetTodayDigestData = {
     body?: never;
-    path?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
     query?: never;
-    url: '/api/v1/digests/today';
+    url: '/api/v1/profiles/{slug}/digests/today';
 };
 
 export type GetTodayDigestErrors = {
@@ -1610,10 +1694,16 @@ export type GetTodayDigestErrors = {
      */
     401: unknown;
     /**
-     * Forbidden
+     * Not Found
      */
-    403: unknown;
+    404: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
 };
+
+export type GetTodayDigestError = GetTodayDigestErrors[keyof GetTodayDigestErrors];
 
 export type GetTodayDigestResponses = {
     /**
@@ -1633,9 +1723,15 @@ export type GetDigestData = {
          * YYYY-MM-DD.
          */
         day: string;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/digests/{day}';
+    url: '/api/v1/profiles/{slug}/digests/{day}';
 };
 
 export type GetDigestErrors = {
@@ -1644,9 +1740,9 @@ export type GetDigestErrors = {
      */
     401: unknown;
     /**
-     * Forbidden
+     * Not Found
      */
-    403: unknown;
+    404: unknown;
     /**
      * Unprocessable Content
      */
@@ -1671,9 +1767,15 @@ export type GetArticleData = {
          * Article Id
          */
         article_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/articles/{article_id}';
+    url: '/api/v1/profiles/{slug}/articles/{article_id}';
 };
 
 export type GetArticleErrors = {
@@ -1681,10 +1783,6 @@ export type GetArticleErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -1713,9 +1811,15 @@ export type GetBriefData = {
          * Article Id
          */
         article_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/articles/{article_id}/brief';
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/brief';
 };
 
 export type GetBriefErrors = {
@@ -1723,10 +1827,6 @@ export type GetBriefErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -1755,9 +1855,15 @@ export type RecordBriefOpenData = {
          * Article Id
          */
         article_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/articles/{article_id}/brief-open';
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/brief-open';
 };
 
 export type RecordBriefOpenErrors = {
@@ -1765,10 +1871,6 @@ export type RecordBriefOpenErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -1797,9 +1899,15 @@ export type GetArticleRankingData = {
          * Article Id
          */
         article_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/articles/{article_id}/ranking';
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/ranking';
 };
 
 export type GetArticleRankingErrors = {
@@ -1807,10 +1915,6 @@ export type GetArticleRankingErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -1839,9 +1943,15 @@ export type ListArticleDivesData = {
          * Article Id
          */
         article_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/articles/{article_id}/deep-dives';
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/deep-dives';
 };
 
 export type ListArticleDivesErrors = {
@@ -1849,10 +1959,6 @@ export type ListArticleDivesErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -1881,9 +1987,15 @@ export type StartDiveData = {
          * Article Id
          */
         article_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/articles/{article_id}/deep-dives';
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/deep-dives';
 };
 
 export type StartDiveErrors = {
@@ -1895,10 +2007,6 @@ export type StartDiveErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -1926,7 +2034,14 @@ export type StartDiveResponse = StartDiveResponses[keyof StartDiveResponses];
 
 export type ListDivesData = {
     body?: never;
-    path?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
     query?: {
         /**
          * Limit
@@ -1941,7 +2056,7 @@ export type ListDivesData = {
          */
         cursor?: string | null;
     };
-    url: '/api/v1/deep-dives';
+    url: '/api/v1/profiles/{slug}/deep-dives';
 };
 
 export type ListDivesErrors = {
@@ -1954,9 +2069,9 @@ export type ListDivesErrors = {
      */
     401: unknown;
     /**
-     * Forbidden
+     * Not Found
      */
-    403: unknown;
+    404: unknown;
     /**
      * Unprocessable Content
      */
@@ -1981,9 +2096,15 @@ export type GetDiveData = {
          * Dive Id
          */
         dive_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/deep-dives/{dive_id}';
+    url: '/api/v1/profiles/{slug}/deep-dives/{dive_id}';
 };
 
 export type GetDiveErrors = {
@@ -1991,10 +2112,6 @@ export type GetDiveErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2023,9 +2140,15 @@ export type ReadDiveData = {
          * Dive Id
          */
         dive_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/deep-dives/{dive_id}/read';
+    url: '/api/v1/profiles/{slug}/deep-dives/{dive_id}/read';
 };
 
 export type ReadDiveErrors = {
@@ -2033,10 +2156,6 @@ export type ReadDiveErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2065,9 +2184,15 @@ export type RetryDiveData = {
          * Dive Id
          */
         dive_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/deep-dives/{dive_id}/retry';
+    url: '/api/v1/profiles/{slug}/deep-dives/{dive_id}/retry';
 };
 
 export type RetryDiveErrors = {
@@ -2075,10 +2200,6 @@ export type RetryDiveErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2111,9 +2232,15 @@ export type DiveMarkdownData = {
          * Dive Id
          */
         dive_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/deep-dives/{dive_id}/markdown';
+    url: '/api/v1/profiles/{slug}/deep-dives/{dive_id}/markdown';
 };
 
 export type DiveMarkdownErrors = {
@@ -2121,10 +2248,6 @@ export type DiveMarkdownErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2157,9 +2280,15 @@ export type GetConversationData = {
          * Article Id
          */
         article_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/articles/{article_id}/conversation';
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/conversation';
 };
 
 export type GetConversationErrors = {
@@ -2167,10 +2296,6 @@ export type GetConversationErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2199,9 +2324,15 @@ export type AskQuestionData = {
          * Article Id
          */
         article_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/articles/{article_id}/conversation/messages';
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/conversation/messages';
 };
 
 export type AskQuestionErrors = {
@@ -2213,10 +2344,6 @@ export type AskQuestionErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2249,9 +2376,15 @@ export type RetryAnswerData = {
          * Message Id
          */
         message_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/conversation-messages/{message_id}/retry';
+    url: '/api/v1/profiles/{slug}/conversation-messages/{message_id}/retry';
 };
 
 export type RetryAnswerErrors = {
@@ -2259,10 +2392,6 @@ export type RetryAnswerErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2295,9 +2424,15 @@ export type SearchAnswerData = {
          * Message Id
          */
         message_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/conversation-messages/{message_id}/search';
+    url: '/api/v1/profiles/{slug}/conversation-messages/{message_id}/search';
 };
 
 export type SearchAnswerErrors = {
@@ -2305,10 +2440,6 @@ export type SearchAnswerErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2341,9 +2472,15 @@ export type ConversationMarkdownData = {
          * Article Id
          */
         article_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
     };
     query?: never;
-    url: '/api/v1/articles/{article_id}/conversation/markdown';
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/conversation/markdown';
 };
 
 export type ConversationMarkdownErrors = {
@@ -2351,10 +2488,6 @@ export type ConversationMarkdownErrors = {
      * Unauthorized
      */
     401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
     /**
      * Not Found
      */
@@ -2378,7 +2511,14 @@ export type ConversationMarkdownResponse = ConversationMarkdownResponses[keyof C
 
 export type SearchData = {
     body?: never;
-    path?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
     query: {
         /**
          * Q
@@ -2393,7 +2533,7 @@ export type SearchData = {
          */
         limit?: number;
     };
-    url: '/api/v1/search';
+    url: '/api/v1/profiles/{slug}/search';
 };
 
 export type SearchErrors = {
@@ -2406,9 +2546,9 @@ export type SearchErrors = {
      */
     401: unknown;
     /**
-     * Forbidden
+     * Not Found
      */
-    403: unknown;
+    404: unknown;
     /**
      * Unprocessable Content
      */
@@ -2429,6 +2569,199 @@ export type SearchResponses = {
 };
 
 export type SearchResponse = SearchResponses[keyof SearchResponses];
+
+export type ListInterestsData = {
+    body?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
+    query?: {
+        /**
+         * Active Only
+         *
+         * Leave out inactive interests.
+         */
+        active_only?: boolean;
+    };
+    url: '/api/v1/profiles/{slug}/interests';
+};
+
+export type ListInterestsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type ListInterestsError = ListInterestsErrors[keyof ListInterestsErrors];
+
+export type ListInterestsResponses = {
+    /**
+     * Response List Interests
+     *
+     * Successful Response
+     */
+    200: Array<InterestOut>;
+};
+
+export type ListInterestsResponse = ListInterestsResponses[keyof ListInterestsResponses];
+
+export type AddInterestData = {
+    body: NewInterest;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/profiles/{slug}/interests';
+};
+
+export type AddInterestErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Conflict
+     */
+    409: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type AddInterestError = AddInterestErrors[keyof AddInterestErrors];
+
+export type AddInterestResponses = {
+    /**
+     * Successful Response
+     */
+    201: InterestOut;
+};
+
+export type AddInterestResponse = AddInterestResponses[keyof AddInterestResponses];
+
+export type GetInterestData = {
+    body?: never;
+    path: {
+        /**
+         * Interest Id
+         */
+        interest_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/profiles/{slug}/interests/{interest_id}';
+};
+
+export type GetInterestErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type GetInterestError = GetInterestErrors[keyof GetInterestErrors];
+
+export type GetInterestResponses = {
+    /**
+     * Successful Response
+     */
+    200: InterestOut;
+};
+
+export type GetInterestResponse = GetInterestResponses[keyof GetInterestResponses];
+
+export type ChangeInterestData = {
+    body: InterestChange;
+    path: {
+        /**
+         * Interest Id
+         */
+        interest_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/profiles/{slug}/interests/{interest_id}';
+};
+
+export type ChangeInterestErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Conflict
+     */
+    409: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type ChangeInterestError = ChangeInterestErrors[keyof ChangeInterestErrors];
+
+export type ChangeInterestResponses = {
+    /**
+     * Successful Response
+     */
+    200: InterestOut;
+};
+
+export type ChangeInterestResponse = ChangeInterestResponses[keyof ChangeInterestResponses];
 
 export type ListSourcesData = {
     body?: never;
@@ -2697,181 +3030,6 @@ export type ChangeSourceResponses = {
 };
 
 export type ChangeSourceResponse = ChangeSourceResponses[keyof ChangeSourceResponses];
-
-export type ListInterestsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Active Only
-         *
-         * Leave out inactive interests.
-         */
-        active_only?: boolean;
-    };
-    url: '/api/v1/interests';
-};
-
-export type ListInterestsErrors = {
-    /**
-     * Unauthorized
-     */
-    401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
-    /**
-     * Unprocessable Content
-     */
-    422: Problem;
-};
-
-export type ListInterestsError = ListInterestsErrors[keyof ListInterestsErrors];
-
-export type ListInterestsResponses = {
-    /**
-     * Response List Interests
-     *
-     * Successful Response
-     */
-    200: Array<InterestOut>;
-};
-
-export type ListInterestsResponse = ListInterestsResponses[keyof ListInterestsResponses];
-
-export type AddInterestData = {
-    body: NewInterest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/interests';
-};
-
-export type AddInterestErrors = {
-    /**
-     * Bad Request
-     */
-    400: unknown;
-    /**
-     * Unauthorized
-     */
-    401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
-    /**
-     * Conflict
-     */
-    409: unknown;
-    /**
-     * Unprocessable Content
-     */
-    422: Problem;
-};
-
-export type AddInterestError = AddInterestErrors[keyof AddInterestErrors];
-
-export type AddInterestResponses = {
-    /**
-     * Successful Response
-     */
-    201: InterestOut;
-};
-
-export type AddInterestResponse = AddInterestResponses[keyof AddInterestResponses];
-
-export type GetInterestData = {
-    body?: never;
-    path: {
-        /**
-         * Interest Id
-         */
-        interest_id: number;
-    };
-    query?: never;
-    url: '/api/v1/interests/{interest_id}';
-};
-
-export type GetInterestErrors = {
-    /**
-     * Unauthorized
-     */
-    401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
-    /**
-     * Not Found
-     */
-    404: unknown;
-    /**
-     * Unprocessable Content
-     */
-    422: Problem;
-};
-
-export type GetInterestError = GetInterestErrors[keyof GetInterestErrors];
-
-export type GetInterestResponses = {
-    /**
-     * Successful Response
-     */
-    200: InterestOut;
-};
-
-export type GetInterestResponse = GetInterestResponses[keyof GetInterestResponses];
-
-export type ChangeInterestData = {
-    body: InterestChange;
-    path: {
-        /**
-         * Interest Id
-         */
-        interest_id: number;
-    };
-    query?: never;
-    url: '/api/v1/interests/{interest_id}';
-};
-
-export type ChangeInterestErrors = {
-    /**
-     * Bad Request
-     */
-    400: unknown;
-    /**
-     * Unauthorized
-     */
-    401: unknown;
-    /**
-     * Forbidden
-     */
-    403: unknown;
-    /**
-     * Not Found
-     */
-    404: unknown;
-    /**
-     * Conflict
-     */
-    409: unknown;
-    /**
-     * Unprocessable Content
-     */
-    422: Problem;
-};
-
-export type ChangeInterestError = ChangeInterestErrors[keyof ChangeInterestErrors];
-
-export type ChangeInterestResponses = {
-    /**
-     * Successful Response
-     */
-    200: InterestOut;
-};
-
-export type ChangeInterestResponse = ChangeInterestResponses[keyof ChangeInterestResponses];
 
 export type ListChangesData = {
     body?: never;
@@ -3227,6 +3385,158 @@ export type SetPauseResponses = {
 
 export type SetPauseResponse = SetPauseResponses[keyof SetPauseResponses];
 
+export type GetMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me';
+};
+
+export type GetMeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+};
+
+export type GetMeResponses = {
+    /**
+     * Successful Response
+     */
+    200: MeOut;
+};
+
+export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+
+export type CreateProfileData = {
+    body: NewProfile;
+    path?: never;
+    query?: never;
+    url: '/api/v1/profiles';
+};
+
+export type CreateProfileErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Conflict
+     */
+    409: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type CreateProfileError = CreateProfileErrors[keyof CreateProfileErrors];
+
+export type CreateProfileResponses = {
+    /**
+     * Successful Response
+     */
+    201: ProfileOut;
+};
+
+export type CreateProfileResponse = CreateProfileResponses[keyof CreateProfileResponses];
+
+export type DeleteProfileData = {
+    body?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/profiles/{slug}';
+};
+
+export type DeleteProfileErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Conflict
+     */
+    409: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type DeleteProfileError = DeleteProfileErrors[keyof DeleteProfileErrors];
+
+export type DeleteProfileResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteProfileResponse = DeleteProfileResponses[keyof DeleteProfileResponses];
+
+export type ChangeProfileData = {
+    body: ProfileChange;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/profiles/{slug}';
+};
+
+export type ChangeProfileErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Conflict
+     */
+    409: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type ChangeProfileError = ChangeProfileErrors[keyof ChangeProfileErrors];
+
+export type ChangeProfileResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProfileOut;
+};
+
+export type ChangeProfileResponse = ChangeProfileResponses[keyof ChangeProfileResponses];
+
 export type LoginData = {
     body: Credentials;
     path?: never;
@@ -3317,6 +3627,12 @@ export type OpenLinkData = {
          * Article ID.
          */
         id: number;
+        /**
+         * P
+         *
+         * The profile the open is recorded in; the default one when left out.
+         */
+        p?: number | null;
         /**
          * T
          *

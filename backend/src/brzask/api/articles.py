@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 
 from brzask.api import problems
 from brzask.api.auth import Auth, AuthConfig
-from brzask.api.deps import CurrentProfile, DbSession, Id
+from brzask.api.deps import DbSession, Id
+from brzask.api.profiles import CurrentProfile
 from brzask.db.models import ArticleState, BriefBasis, ProfileArticle
 from brzask.repositories import ConversationRepository
 from brzask.services import digests, opens
@@ -52,7 +53,7 @@ class ArticleOut(BaseModel):
         return cls(
             id=article.id,
             link=article.link,
-            open_url=links.open_url(article.id),
+            open_url=links.open_url(reader.profile_id, article.id),
             title=reader.digest_title or article.title,
             original_title=article.title,
             summary=reader.summary,
@@ -142,7 +143,7 @@ def get_brief(
             ChapterOut(
                 start=chapter["start"],
                 title=chapter["title"],
-                open_url=config.open_url(article_id, chapter["start"]),
+                open_url=config.open_url(profile.id, article_id, chapter["start"]),
             )
             for chapter in brief.chapters
         ],

@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addInterest, addSource, approveChange, askQuestion, changeInterest, changeSource, conversationMarkdown, deletePause, diveMarkdown, exportSources, getArticle, getArticleRanking, getBrief, getConversation, getDigest, getDive, getFeed, getInterest, getPause, getRun, getSessionState, getSource, getTodayDigest, healthz, importSources, listArticleDives, listChanges, listDigests, listDives, listInterests, listRuns, listSources, login, logout, openLink, type Options, readDive, readStatus, readyz, recordBriefOpen, rejectChange, retryAnswer, retryDive, search, searchAnswer, setPause, startDive } from '../sdk.gen';
-import type { AddInterestData, AddInterestError, AddInterestResponse, AddSourceData, AddSourceError, AddSourceResponse, ApproveChangeData, ApproveChangeError, ApproveChangeResponse, AskQuestionData, AskQuestionError, AskQuestionResponse, ChangeInterestData, ChangeInterestError, ChangeInterestResponse, ChangeSourceData, ChangeSourceError, ChangeSourceResponse, ConversationMarkdownData, ConversationMarkdownError, ConversationMarkdownResponse, DeletePauseData, DeletePauseResponse, DiveMarkdownData, DiveMarkdownError, DiveMarkdownResponse, ExportSourcesData, ExportSourcesError, GetArticleData, GetArticleError, GetArticleRankingData, GetArticleRankingError, GetArticleRankingResponse, GetArticleResponse, GetBriefData, GetBriefError, GetBriefResponse, GetConversationData, GetConversationError, GetConversationResponse, GetDigestData, GetDigestError, GetDigestResponse, GetDiveData, GetDiveError, GetDiveResponse, GetFeedData, GetFeedError, GetInterestData, GetInterestError, GetInterestResponse, GetPauseData, GetPauseResponse, GetRunData, GetRunError, GetRunResponse, GetSessionStateData, GetSessionStateResponse, GetSourceData, GetSourceError, GetSourceResponse, GetTodayDigestData, GetTodayDigestResponse, HealthzData, HealthzResponse, ImportSourcesData, ImportSourcesError, ImportSourcesResponse, ListArticleDivesData, ListArticleDivesError, ListArticleDivesResponse, ListChangesData, ListChangesError, ListChangesResponse, ListDigestsData, ListDigestsError, ListDigestsResponse, ListDivesData, ListDivesError, ListDivesResponse, ListInterestsData, ListInterestsError, ListInterestsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListSourcesData, ListSourcesError, ListSourcesResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, OpenLinkData, OpenLinkError, ReadDiveData, ReadDiveError, ReadDiveResponse, ReadStatusData, ReadStatusResponse, ReadyzData, ReadyzResponse, RecordBriefOpenData, RecordBriefOpenError, RecordBriefOpenResponse, RejectChangeData, RejectChangeError, RejectChangeResponse, RetryAnswerData, RetryAnswerError, RetryAnswerResponse, RetryDiveData, RetryDiveError, RetryDiveResponse, SearchAnswerData, SearchAnswerError, SearchAnswerResponse, SearchData, SearchError, SearchResponse, SetPauseData, SetPauseError, SetPauseResponse, StartDiveData, StartDiveError, StartDiveResponse } from '../types.gen';
+import { addInterest, addSource, approveChange, askQuestion, changeInterest, changeProfile, changeSource, conversationMarkdown, createProfile, deletePause, deleteProfile, diveMarkdown, exportSources, getArticle, getArticleRanking, getBrief, getConversation, getDigest, getDive, getFeed, getInterest, getMe, getPause, getRun, getSessionState, getSource, getTodayDigest, healthz, importSources, listArticleDives, listChanges, listDigests, listDives, listInterests, listRuns, listSources, login, logout, openLink, type Options, readDive, readStatus, readyz, recordBriefOpen, rejectChange, retryAnswer, retryDive, search, searchAnswer, setPause, startDive } from '../sdk.gen';
+import type { AddInterestData, AddInterestError, AddInterestResponse, AddSourceData, AddSourceError, AddSourceResponse, ApproveChangeData, ApproveChangeError, ApproveChangeResponse, AskQuestionData, AskQuestionError, AskQuestionResponse, ChangeInterestData, ChangeInterestError, ChangeInterestResponse, ChangeProfileData, ChangeProfileError, ChangeProfileResponse, ChangeSourceData, ChangeSourceError, ChangeSourceResponse, ConversationMarkdownData, ConversationMarkdownError, ConversationMarkdownResponse, CreateProfileData, CreateProfileError, CreateProfileResponse, DeletePauseData, DeletePauseResponse, DeleteProfileData, DeleteProfileError, DeleteProfileResponse, DiveMarkdownData, DiveMarkdownError, DiveMarkdownResponse, ExportSourcesData, ExportSourcesError, GetArticleData, GetArticleError, GetArticleRankingData, GetArticleRankingError, GetArticleRankingResponse, GetArticleResponse, GetBriefData, GetBriefError, GetBriefResponse, GetConversationData, GetConversationError, GetConversationResponse, GetDigestData, GetDigestError, GetDigestResponse, GetDiveData, GetDiveError, GetDiveResponse, GetFeedData, GetFeedError, GetInterestData, GetInterestError, GetInterestResponse, GetMeData, GetMeResponse, GetPauseData, GetPauseResponse, GetRunData, GetRunError, GetRunResponse, GetSessionStateData, GetSessionStateResponse, GetSourceData, GetSourceError, GetSourceResponse, GetTodayDigestData, GetTodayDigestError, GetTodayDigestResponse, HealthzData, HealthzResponse, ImportSourcesData, ImportSourcesError, ImportSourcesResponse, ListArticleDivesData, ListArticleDivesError, ListArticleDivesResponse, ListChangesData, ListChangesError, ListChangesResponse, ListDigestsData, ListDigestsError, ListDigestsResponse, ListDivesData, ListDivesError, ListDivesResponse, ListInterestsData, ListInterestsError, ListInterestsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListSourcesData, ListSourcesError, ListSourcesResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, OpenLinkData, OpenLinkError, ReadDiveData, ReadDiveError, ReadDiveResponse, ReadStatusData, ReadStatusResponse, ReadyzData, ReadyzResponse, RecordBriefOpenData, RecordBriefOpenError, RecordBriefOpenResponse, RejectChangeData, RejectChangeError, RejectChangeResponse, RetryAnswerData, RetryAnswerError, RetryAnswerResponse, RetryDiveData, RetryDiveError, RetryDiveResponse, SearchAnswerData, SearchAnswerError, SearchAnswerResponse, SearchData, SearchError, SearchResponse, SetPauseData, SetPauseError, SetPauseResponse, StartDiveData, StartDiveError, StartDiveResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -39,14 +39,14 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
     return [params];
 };
 
-export const listDigestsQueryKey = (options?: Options<ListDigestsData>) => createQueryKey('listDigests', options);
+export const listDigestsQueryKey = (options: Options<ListDigestsData>) => createQueryKey('listDigests', options);
 
 /**
  * List days with a digest
  *
  * Newest first, with how many articles each day had and how many were opened.
  */
-export const listDigestsOptions = (options?: Options<ListDigestsData>) => queryOptions<ListDigestsResponse, ListDigestsError, ListDigestsResponse, ReturnType<typeof listDigestsQueryKey>>({
+export const listDigestsOptions = (options: Options<ListDigestsData>) => queryOptions<ListDigestsResponse, ListDigestsError, ListDigestsResponse, ReturnType<typeof listDigestsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
         const { data } = await listDigests({
             ...options,
@@ -88,14 +88,14 @@ const createInfiniteParams = <K extends Pick<QueryKey<Options>[0], 'body' | 'hea
     return params as unknown as typeof page;
 };
 
-export const listDigestsInfiniteQueryKey = (options?: Options<ListDigestsData>): QueryKey<Options<ListDigestsData>> => createQueryKey('listDigests', options, true);
+export const listDigestsInfiniteQueryKey = (options: Options<ListDigestsData>): QueryKey<Options<ListDigestsData>> => createQueryKey('listDigests', options, true);
 
 /**
  * List days with a digest
  *
  * Newest first, with how many articles each day had and how many were opened.
  */
-export const listDigestsInfiniteOptions = (options?: Options<ListDigestsData>) => {
+export const listDigestsInfiniteOptions = (options: Options<ListDigestsData>) => {
     const opts = infiniteQueryOptions<ListDigestsResponse, ListDigestsError, InfiniteData<ListDigestsResponse>, QueryKey<Options<ListDigestsData>>, string | null | Pick<QueryKey<Options<ListDigestsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
@@ -120,14 +120,14 @@ export const listDigestsInfiniteOptions = (options?: Options<ListDigestsData>) =
     return opts as Omit<typeof opts, 'initialData'>;
 };
 
-export const getTodayDigestQueryKey = (options?: Options<GetTodayDigestData>) => createQueryKey('getTodayDigest', options);
+export const getTodayDigestQueryKey = (options: Options<GetTodayDigestData>) => createQueryKey('getTodayDigest', options);
 
 /**
  * Today's digest
  *
  * Today in the configured time zone (TZ); empty until the digest has run.
  */
-export const getTodayDigestOptions = (options?: Options<GetTodayDigestData>) => queryOptions<GetTodayDigestResponse, DefaultError, GetTodayDigestResponse, ReturnType<typeof getTodayDigestQueryKey>>({
+export const getTodayDigestOptions = (options: Options<GetTodayDigestData>) => queryOptions<GetTodayDigestResponse, GetTodayDigestError, GetTodayDigestResponse, ReturnType<typeof getTodayDigestQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
         const { data } = await getTodayDigest({
             ...options,
@@ -275,12 +275,12 @@ export const startDiveMutation = (options?: Partial<Options<StartDiveData>>): Us
     return mutationOptions;
 };
 
-export const listDivesQueryKey = (options?: Options<ListDivesData>) => createQueryKey('listDives', options);
+export const listDivesQueryKey = (options: Options<ListDivesData>) => createQueryKey('listDives', options);
 
 /**
  * List deep dives
  */
-export const listDivesOptions = (options?: Options<ListDivesData>) => queryOptions<ListDivesResponse, ListDivesError, ListDivesResponse, ReturnType<typeof listDivesQueryKey>>({
+export const listDivesOptions = (options: Options<ListDivesData>) => queryOptions<ListDivesResponse, ListDivesError, ListDivesResponse, ReturnType<typeof listDivesQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
         const { data } = await listDives({
             ...options,
@@ -293,12 +293,12 @@ export const listDivesOptions = (options?: Options<ListDivesData>) => queryOptio
     queryKey: listDivesQueryKey(options)
 });
 
-export const listDivesInfiniteQueryKey = (options?: Options<ListDivesData>): QueryKey<Options<ListDivesData>> => createQueryKey('listDives', options, true);
+export const listDivesInfiniteQueryKey = (options: Options<ListDivesData>): QueryKey<Options<ListDivesData>> => createQueryKey('listDives', options, true);
 
 /**
  * List deep dives
  */
-export const listDivesInfiniteOptions = (options?: Options<ListDivesData>) => {
+export const listDivesInfiniteOptions = (options: Options<ListDivesData>) => {
     const opts = infiniteQueryOptions<ListDivesResponse, ListDivesError, InfiniteData<ListDivesResponse>, QueryKey<Options<ListDivesData>>, string | null | Pick<QueryKey<Options<ListDivesData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
     // @ts-ignore
     {
@@ -523,6 +523,80 @@ export const searchOptions = (options: Options<SearchData>) => queryOptions<Sear
     queryKey: searchQueryKey(options)
 });
 
+export const listInterestsQueryKey = (options: Options<ListInterestsData>) => createQueryKey('listInterests', options);
+
+/**
+ * List interests
+ *
+ * In the order they were added, as prompts list them. Not paginated: a reader has a handful.
+ */
+export const listInterestsOptions = (options: Options<ListInterestsData>) => queryOptions<ListInterestsResponse, ListInterestsError, ListInterestsResponse, ReturnType<typeof listInterestsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listInterests({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listInterestsQueryKey(options)
+});
+
+/**
+ * Add an interest
+ */
+export const addInterestMutation = (options?: Partial<Options<AddInterestData>>): UseMutationOptions<AddInterestResponse, AddInterestError, Options<AddInterestData>> => {
+    const mutationOptions: UseMutationOptions<AddInterestResponse, AddInterestError, Options<AddInterestData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await addInterest({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getInterestQueryKey = (options: Options<GetInterestData>) => createQueryKey('getInterest', options);
+
+/**
+ * Get an interest
+ */
+export const getInterestOptions = (options: Options<GetInterestData>) => queryOptions<GetInterestResponse, GetInterestError, GetInterestResponse, ReturnType<typeof getInterestQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getInterest({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getInterestQueryKey(options)
+});
+
+/**
+ * Change an interest or its notes
+ *
+ * Interests are not deleted; an inactive one keeps its history.
+ */
+export const changeInterestMutation = (options?: Partial<Options<ChangeInterestData>>): UseMutationOptions<ChangeInterestResponse, ChangeInterestError, Options<ChangeInterestData>> => {
+    const mutationOptions: UseMutationOptions<ChangeInterestResponse, ChangeInterestError, Options<ChangeInterestData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await changeInterest({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const listSourcesQueryKey = (options?: Options<ListSourcesData>) => createQueryKey('listSources', options);
 
 /**
@@ -668,80 +742,6 @@ export const changeSourceMutation = (options?: Partial<Options<ChangeSourceData>
     const mutationOptions: UseMutationOptions<ChangeSourceResponse, ChangeSourceError, Options<ChangeSourceData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await changeSource({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-export const listInterestsQueryKey = (options?: Options<ListInterestsData>) => createQueryKey('listInterests', options);
-
-/**
- * List interests
- *
- * In the order they were added, as prompts list them. Not paginated: a reader has a handful.
- */
-export const listInterestsOptions = (options?: Options<ListInterestsData>) => queryOptions<ListInterestsResponse, ListInterestsError, ListInterestsResponse, ReturnType<typeof listInterestsQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await listInterests({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: listInterestsQueryKey(options)
-});
-
-/**
- * Add an interest
- */
-export const addInterestMutation = (options?: Partial<Options<AddInterestData>>): UseMutationOptions<AddInterestResponse, AddInterestError, Options<AddInterestData>> => {
-    const mutationOptions: UseMutationOptions<AddInterestResponse, AddInterestError, Options<AddInterestData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await addInterest({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-export const getInterestQueryKey = (options: Options<GetInterestData>) => createQueryKey('getInterest', options);
-
-/**
- * Get an interest
- */
-export const getInterestOptions = (options: Options<GetInterestData>) => queryOptions<GetInterestResponse, GetInterestError, GetInterestResponse, ReturnType<typeof getInterestQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getInterest({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: getInterestQueryKey(options)
-});
-
-/**
- * Change an interest or its notes
- *
- * Interests are not deleted; an inactive one keeps its history.
- */
-export const changeInterestMutation = (options?: Partial<Options<ChangeInterestData>>): UseMutationOptions<ChangeInterestResponse, ChangeInterestError, Options<ChangeInterestData>> => {
-    const mutationOptions: UseMutationOptions<ChangeInterestResponse, ChangeInterestError, Options<ChangeInterestData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await changeInterest({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -954,6 +954,82 @@ export const setPauseMutation = (options?: Partial<Options<SetPauseData>>): UseM
     return mutationOptions;
 };
 
+export const getMeQueryKey = (options?: Options<GetMeData>) => createQueryKey('getMe', options);
+
+/**
+ * Who is asking, and their profiles
+ *
+ * A token sees only the profile it is bound to.
+ */
+export const getMeOptions = (options?: Options<GetMeData>) => queryOptions<GetMeResponse, DefaultError, GetMeResponse, ReturnType<typeof getMeQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMe({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMeQueryKey(options)
+});
+
+/**
+ * Create a profile
+ */
+export const createProfileMutation = (options?: Partial<Options<CreateProfileData>>): UseMutationOptions<CreateProfileResponse, CreateProfileError, Options<CreateProfileData>> => {
+    const mutationOptions: UseMutationOptions<CreateProfileResponse, CreateProfileError, Options<CreateProfileData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createProfile({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Delete a profile
+ *
+ * With its digests, opens, interests, deep dives, conversations and tokens.
+ * 409 for the user's last profile.
+ */
+export const deleteProfileMutation = (options?: Partial<Options<DeleteProfileData>>): UseMutationOptions<DeleteProfileResponse, DeleteProfileError, Options<DeleteProfileData>> => {
+    const mutationOptions: UseMutationOptions<DeleteProfileResponse, DeleteProfileError, Options<DeleteProfileData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteProfile({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Rename a profile
+ *
+ * Links and bookmarks with the old slug stop working.
+ */
+export const changeProfileMutation = (options?: Partial<Options<ChangeProfileData>>): UseMutationOptions<ChangeProfileResponse, ChangeProfileError, Options<ChangeProfileData>> => {
+    const mutationOptions: UseMutationOptions<ChangeProfileResponse, ChangeProfileError, Options<ChangeProfileData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await changeProfile({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 /**
  * Log in with the password
  *
@@ -1017,10 +1093,12 @@ export const openLinkQueryKey = (options: Options<OpenLinkData>) => createQueryK
 /**
  * Open an article
  *
- * Redirects to the article and records its first open; later opens change nothing.
+ * Redirects to the article and records its first open in the profile; later
+ * opens change nothing.
  *
- * Works with the signature from the article's `open_url` or with a session.
- * With `t`, a video opens at that second; the signature covers it.
+ * Works with the signature from the article's `open_url`, or with a session
+ * of the profile's user. With `t`, a video opens at that second; the
+ * signature covers it, and the profile.
  */
 export const openLinkOptions = (options: Options<OpenLinkData>) => queryOptions<unknown, OpenLinkError, unknown, ReturnType<typeof openLinkQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -1040,7 +1118,8 @@ export const getFeedQueryKey = (options?: Options<GetFeedData>) => createQueryKe
 /**
  * The digest as an Atom feed
  *
- * The last seven days with a digest, each article linking through `/open`.
+ * The last seven days with a digest of the token's profile, each article linking
+ * through `/open`.
  */
 export const getFeedOptions = (options?: Options<GetFeedData>) => queryOptions<unknown, GetFeedError, unknown, ReturnType<typeof getFeedQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

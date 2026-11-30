@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field
 
 from brzask.api import problems
 from brzask.api.auth import Actor
-from brzask.api.deps import NO_NUL, CurrentProfile, DbSession, Id
+from brzask.api.deps import NO_NUL, DbSession, Id
+from brzask.api.profiles import CurrentProfile
 from brzask.db.models import Interest
 from brzask.services import interests
 

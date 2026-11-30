@@ -28,7 +28,7 @@ def test_digest_of_a_day_in_order(client: TestClient, make: Factories) -> None:
     )
     make.article(source, digest_date=date(2026, 10, 19))
 
-    body = client.get(f"/api/v1/digests/{DAY}").json()
+    body = client.get(f"/api/v1/profiles/main/digests/{DAY}").json()
 
     assert body["date"] == "2026-10-20"
     assert [a["id"] for a in body["articles"]] == [first.id, second.id]
@@ -46,7 +46,7 @@ def test_digest_of_a_day_in_order(client: TestClient, make: Factories) -> None:
 
 
 def test_day_without_a_digest_is_empty(client: TestClient) -> None:
-    assert client.get("/api/v1/digests/2020-01-01").json() == {
+    assert client.get("/api/v1/profiles/main/digests/2020-01-01").json() == {
         "date": "2020-01-01",
         "articles": [],
     }
@@ -54,7 +54,7 @@ def test_day_without_a_digest_is_empty(client: TestClient) -> None:
 
 @pytest.mark.parametrize("day", ["0", "20261020", "2026-02-30", "today2"])
 def test_day_must_be_an_iso_date(client: TestClient, day: str) -> None:
-    assert client.get(f"/api/v1/digests/{day}").status_code == 422
+    assert client.get(f"/api/v1/profiles/main/digests/{day}").status_code == 422
 
 
 def test_today_uses_the_configured_time_zone(
@@ -66,7 +66,7 @@ def test_today_uses_the_configured_time_zone(
     today = datetime.now(UTC).astimezone(ZoneInfo("Pacific/Kiritimati")).date()
     article = make.article(digest_date=today)
 
-    body = client.get("/api/v1/digests/today").json()
+    body = client.get("/api/v1/profiles/main/digests/today").json()
 
     assert body["date"] == today.isoformat()
     assert [a["id"] for a in body["articles"]] == [article.id]
@@ -77,9 +77,9 @@ def test_archive_lists_days_newest_first_by_pages(client: TestClient, make: Fact
         make.article(digest_date=date(2026, 10, day))
     make.article(digest_date=date(2026, 10, 20), opened_at=RUN_AT)
 
-    first = client.get("/api/v1/digests", params={"limit": "2"}).json()
+    first = client.get("/api/v1/profiles/main/digests", params={"limit": "2"}).json()
     rest = client.get(
-        "/api/v1/digests", params={"limit": "2", "cursor": first["next_cursor"]}
+        "/api/v1/profiles/main/digests", params={"limit": "2", "cursor": first["next_cursor"]}
     ).json()
 
     assert first["items"] == [
@@ -95,16 +95,16 @@ def test_archive_lists_days_newest_first_by_pages(client: TestClient, make: Fact
 def test_article(client: TestClient, make: Factories) -> None:
     article = make.article(title="Plain")
 
-    body = client.get(f"/api/v1/articles/{article.id}").json()
+    body = client.get(f"/api/v1/profiles/main/articles/{article.id}").json()
 
     assert (body["title"], body["state"], body["digest_date"]) == ("Plain", "seen", None)
 
 
 def test_unknown_article(client: TestClient) -> None:
-    assert client.get("/api/v1/articles/999999").status_code == 404
-    assert client.get("/api/v1/articles/99999999999999999999").status_code == 422
+    assert client.get("/api/v1/profiles/main/articles/999999").status_code == 404
+    assert client.get("/api/v1/profiles/main/articles/99999999999999999999").status_code == 422
     # Beyond what JavaScript holds exactly, though still a Postgres bigint.
-    assert client.get(f"/api/v1/articles/{2**53}").status_code == 422
+    assert client.get(f"/api/v1/profiles/main/articles/{2**53}").status_code == 422
 
 
 def test_ranking_explains_from_the_run(
@@ -131,7 +131,7 @@ def test_ranking_explains_from_the_run(
         why_it_matters="A release you run.",
     )
 
-    body = client.get(f"/api/v1/articles/{article.id}/ranking").json()
+    body = client.get(f"/api/v1/profiles/main/articles/{article.id}/ranking").json()
 
     assert body == {
         "article_id": article.id,
@@ -152,7 +152,7 @@ def test_ranking_explains_from_the_run(
 def test_ranking_without_a_run_has_only_the_article(client: TestClient, make: Factories) -> None:
     article = make.article(rank=40)
 
-    body = client.get(f"/api/v1/articles/{article.id}/ranking").json()
+    body = client.get(f"/api/v1/profiles/main/articles/{article.id}/ranking").json()
 
     assert body["rank"] == 40
     assert body["run_id"] is None

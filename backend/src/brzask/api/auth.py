@@ -76,15 +76,17 @@ class Auth:
             raise RuntimeError(f"AUTH_MODE={self.mode} without AUTH_SESSION_SECRET")
         return self.secret
 
-    def open_url(self, article_id: int, t: int | None = None) -> str:
-        """The path that opens an article, prefix included, at second `t` of a video
-        when given; signed, so it works without a session."""
-        path = f"{self.root_path}/open?id={article_id}"
+    def open_url(self, profile_id: int, article_id: int, t: int | None = None) -> str:
+        """The path that opens an article and records the open in `profile_id`, prefix
+        included, at second `t` of a video when given; signed, so it works without
+        a session."""
+        path = f"{self.root_path}/open?p={profile_id}&id={article_id}"
         if t is not None:
             path = f"{path}&t={t}"
         if self.secret is None:
             return path
-        return f"{path}&sig={auth.link_signature(self.secret, article_id, t)}"
+        sig = auth.link_signature(self.secret, article_id, t, profile_id=profile_id)
+        return f"{path}&sig={sig}"
 
 
 def get_auth(request: Request) -> Auth:
@@ -108,6 +110,7 @@ class Identity:
     csrf_token: str | None = None  # None when no CSRF check applies (mode none, tokens)
     expires_at: datetime | None = None  # end of a password session
     read_only: bool = False  # a read token
+    profile_id: int | None = None  # a token's profile: the only one it reaches
 
 
 def _of(user: User, **fields: Any) -> Identity:
@@ -181,7 +184,10 @@ def _token_identity(session: DbSession, value: str) -> Identity | None:
     if token is None or token.scope is TokenScope.FEED:
         return None
     return _of(
-        token.user, actor=f"token:{token.name}", read_only=token.scope is not TokenScope.WRITE
+        token.user,
+        actor=f"token:{token.name}",
+        read_only=token.scope is not TokenScope.WRITE,
+        profile_id=token.profile_id,
     )
 
 
@@ -233,10 +239,13 @@ def proxy_refusal(request: Request, session: DbSession, config: Auth) -> str | N
 
 
 def require_admin(request: Request) -> None:
-    """Members have no profiles of their own yet, so everything they could read is an admin's."""
+    """The shared sources, the pipelines and their history are an admin's."""
     identity: Identity = request.state.identity
     if identity.role is not UserRole.ADMIN:
-        raise ProblemError(HTTPStatus.FORBIDDEN, "This account cannot use the API yet.")
+        raise ProblemError(
+            HTTPStatus.FORBIDDEN,
+            "This account cannot change the shared sources or the pipelines.",
+        )
 
 
 def get_actor(request: Request) -> str:

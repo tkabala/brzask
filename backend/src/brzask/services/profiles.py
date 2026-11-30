@@ -155,7 +155,7 @@ def delete_profile(session: Session, user: User, slug: str, *, actor: str) -> No
     and tokens; a user's last profile stays."""
     profile = get_profile(session, user, slug)
     if len(list_profiles(session, user)) == 1:
-        raise ServiceError(f"{profile.slug!r} is the last profile of {user.username}")
+        raise ConflictError(f"{profile.slug!r} is the last profile of {user.username}")
     _record(
         session,
         actor,

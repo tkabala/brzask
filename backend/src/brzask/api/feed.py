@@ -19,7 +19,7 @@ from brzask.api.auth import AuthConfig, public_origin
 from brzask.api.deps import NO_NUL, DbSession
 from brzask.api.problems import ProblemError
 from brzask.config import get_settings
-from brzask.db.models import TokenScope, UserRole
+from brzask.db.models import TokenScope
 from brzask.services import digests, tokens
 from brzask.services.profiles import default_profile
 
@@ -64,8 +64,12 @@ def get_feed(
     token: FeedToken = None,
     if_none_match: Annotated[str | None, Header(max_length=1000)] = None,
 ) -> Response:
-    """The last seven days with a digest, each article linking through `/open`."""
-    if config.mode != "none" and not _feed_token(session, token):
+    """The last seven days with a digest of the token's profile, each article linking
+    through `/open`."""
+    profile_id = (
+        default_profile(session).id if config.mode == "none" else _feed_profile(session, token)
+    )
+    if profile_id is None:
         raise ProblemError(
             HTTPStatus.UNAUTHORIZED,
             "Add ?token= with a token from 'brzask tokens create --scope feed'.",
@@ -75,14 +79,14 @@ def get_feed(
         FeedEntry(
             id=f"urn:brzask:article:{row.article_id}",
             title=row.digest_title or row.article.title,
-            link=origin + config.open_url(row.article_id),
+            link=origin + config.open_url(profile_id, row.article_id),
             summary=row.summary,
             why_it_matters=row.why_it_matters,
             topic=row.topic,
             source=row.article.source.name if row.article.source else None,
             published=row.shown_at or row.article.first_seen_at,
         )
-        for day in digests.recent_digests(session, default_profile(session).id, FEED_DAYS)
+        for day in digests.recent_digests(session, profile_id, FEED_DAYS)
         for row in day.articles
     ]
     updated = max((e.published for e in entries), default=NO_ENTRIES)
@@ -99,14 +103,14 @@ def get_feed(
     return Response(body, media_type=MEDIA_TYPE, headers=headers)
 
 
-def _feed_token(session: DbSession, value: str | None) -> bool:
+def _feed_profile(session: DbSession, value: str | None) -> int | None:
+    """The profile of a valid feed token, whose digest the feed shows."""
     if value is None:
-        return False
+        return None
     token = tokens.authenticate_token(session, value, datetime.now(UTC))
-    # Members have no digest of their own yet.
-    return (
-        token is not None and token.scope is TokenScope.FEED and token.user.role is UserRole.ADMIN
-    )
+    if token is None or token.scope is not TokenScope.FEED:
+        return None
+    return token.profile_id
 
 
 def _etags(header: str) -> set[str]:

@@ -43,11 +43,11 @@ def test_digest_articles_say_whether_they_have_a_brief(
     plain = make.article(digest_date=DAY, digest_position=2)
     with_brief(session, briefed)
 
-    articles = client.get(f"/api/v1/digests/{DAY}").json()["articles"]
+    articles = client.get(f"/api/v1/profiles/main/digests/{DAY}").json()["articles"]
 
     assert [(a["id"], a["has_brief"]) for a in articles] == [(briefed.id, True), (plain.id, False)]
     assert [a["brief_opened_at"] for a in articles] == [None, None]
-    single = client.get(f"/api/v1/articles/{briefed.id}").json()
+    single = client.get(f"/api/v1/profiles/main/articles/{briefed.id}").json()
     assert single["has_brief"] is True
 
 
@@ -63,7 +63,7 @@ def test_brief_is_returned_with_chapter_links(
     with_brief(session, article, BriefBasis.TRANSCRIPT)
     log_in(client)
 
-    response = client.get(f"/api/v1/articles/{article.id}/brief")
+    response = client.get(f"/api/v1/profiles/main/articles/{article.id}/brief")
 
     assert response.status_code == 200
     body = response.json()
@@ -78,19 +78,20 @@ def test_brief_is_returned_with_chapter_links(
     )
     demo = body["chapters"][1]
     assert (demo["start"], demo["title"]) == (754, "Demo")
-    signature = link_signature(SECRET, article.id, 754)
-    assert demo["open_url"] == f"/open?id={article.id}&t=754&sig={signature}"
-    assert signature != link_signature(SECRET, article.id)
+    main = make.default_profile().id
+    signature = link_signature(SECRET, article.id, 754, profile_id=main)
+    assert demo["open_url"] == f"/open?p={main}&id={article.id}&t=754&sig={signature}"
+    assert signature != link_signature(SECRET, article.id, profile_id=main)
 
 
 def test_brief_of_an_article_without_one_is_404(client: TestClient, make: Factories) -> None:
     article = make.article(digest_date=DAY)
 
-    response = client.get(f"/api/v1/articles/{article.id}/brief")
+    response = client.get(f"/api/v1/profiles/main/articles/{article.id}/brief")
 
     assert response.status_code == 404
     assert response.headers["content-type"] == PROBLEM
-    assert client.get("/api/v1/articles/999999/brief").status_code == 404
+    assert client.get("/api/v1/profiles/main/articles/999999/brief").status_code == 404
 
 
 def test_brief_open_records_the_first_view_only(
@@ -99,14 +100,14 @@ def test_brief_open_records_the_first_view_only(
     article = make.article(digest_date=DAY)
     with_brief(session, article)
 
-    first = client.post(f"/api/v1/articles/{article.id}/brief-open")
+    first = client.post(f"/api/v1/profiles/main/articles/{article.id}/brief-open")
     seen = brief_opened_at(session, article)
-    again = client.post(f"/api/v1/articles/{article.id}/brief-open")
+    again = client.post(f"/api/v1/profiles/main/articles/{article.id}/brief-open")
 
     assert (first.status_code, again.status_code) == (204, 204)
     assert seen is not None
     assert brief_opened_at(session, article) == seen
-    shown = client.get(f"/api/v1/articles/{article.id}").json()
+    shown = client.get(f"/api/v1/profiles/main/articles/{article.id}").json()
     assert shown["brief_opened_at"] is not None
 
 
@@ -116,19 +117,19 @@ def test_brief_open_without_a_brief_is_404_and_records_nothing(
     article = make.article(digest_date=DAY)
     session.commit()
 
-    response = client.post(f"/api/v1/articles/{article.id}/brief-open")
+    response = client.post(f"/api/v1/profiles/main/articles/{article.id}/brief-open")
 
     assert response.status_code == 404
     assert response.headers["content-type"] == PROBLEM
     assert brief_opened_at(session, article) is None
-    assert client.post("/api/v1/articles/999999/brief-open").status_code == 404
+    assert client.post("/api/v1/profiles/main/articles/999999/brief-open").status_code == 404
 
 
 @pytest.mark.parametrize("auth_settings", ["password"], indirect=True)
 def test_brief_open_needs_a_session(client: TestClient, make: Factories, session: Session) -> None:
     article = make.article(digest_date=DAY)
     with_brief(session, article)
-    url = f"/api/v1/articles/{article.id}/brief-open"
+    url = f"/api/v1/profiles/main/articles/{article.id}/brief-open"
 
     assert client.post(url).status_code == 401
     csrf = log_in(client)
@@ -144,4 +145,4 @@ def test_brief_open_works_without_a_login_in_mode_none(
     article = make.article(digest_date=DAY)
     with_brief(session, article)
 
-    assert client.post(f"/api/v1/articles/{article.id}/brief-open").status_code == 204
+    assert client.post(f"/api/v1/profiles/main/articles/{article.id}/brief-open").status_code == 204

@@ -1,5 +1,6 @@
 """`/feed`: the digest as Atom, opened with a feed token in its URL."""
 
+import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
@@ -11,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from brzask.config.settings import AuthSettings
-from brzask.db.models import ApiToken, TokenScope
+from brzask.db.models import ApiToken, TokenScope, UserRole
 from brzask.services.tokens import create_token, revoke_token
 from brzask.services.users import first_admin
 from tests.factories import Factories
@@ -73,7 +74,7 @@ def test_feed_lists_recent_digests_with_signed_open_links(
     assert item.author == "Simon Willison"
     assert "Why it matters." in item.content[0].value
     for entry in parsed.entries:
-        assert entry.link.startswith("http://testserver/open?id=")
+        assert entry.link.startswith("http://testserver/open?p=")
         assert "&sig=" in entry.link
     assert value not in str(parsed)
 
@@ -150,7 +151,7 @@ def test_feed_needs_no_token_without_login(
     parsed = read(client, None)
 
     [entry] = parsed.entries
-    assert entry.link.startswith("http://testserver/open?id=")
+    assert entry.link.startswith("http://testserver/open?p=")
     assert "sig=" not in entry.link
 
 
@@ -191,4 +192,23 @@ def test_feed_links_follow_base_url(client: TestClient, session: Session, make: 
         "self": "https://h.example/brzask/feed",
         "alternate": "https://h.example/brzask/",
     }
-    assert parsed.entries[0].link.startswith("https://h.example/brzask/open?id=")
+    assert parsed.entries[0].link.startswith("https://h.example/brzask/open?p=")
+
+
+def test_the_feed_is_the_tokens_profile(
+    client: TestClient, session: Session, make: Factories
+) -> None:
+    bob = make.user("bob", role=UserRole.MEMBER)
+    bobs = make.default_profile_of(bob)
+    make.article(title="Owner's", digest_date=date.today())
+    make.article(title="Bob's", digest_date=date.today(), profile=bobs)
+    _, value = create_token(session, "reader", TokenScope.FEED, user=bob, actor="user")
+    session.commit()
+
+    response = client.get("/feed", params={"token": value})
+
+    assert response.status_code == 200
+    assert b"Bob's" in response.content
+    assert b"Owner's" not in response.content
+    link = re.search(rb'href="[^"]*/open\?p=(\d+)&amp;id=\d+[^"]*"', response.content)
+    assert link is not None and int(link.group(1)) == bobs.id

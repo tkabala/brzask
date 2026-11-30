@@ -21,7 +21,7 @@ def test_finds_the_closest_articles_with_a_query_embedding(
     make.article(title="Other model", embedding=unit_vector(1, 0), embedding_model="other")
     query_vectors["new postgres release"] = unit_vector(1, 0)
 
-    body = client.get("/api/v1/search", params={"q": " new postgres release "}).json()
+    body = client.get("/api/v1/profiles/main/search", params={"q": " new postgres release "}).json()
 
     assert body["model"] == TEST_MODEL
     assert [hit["article"]["id"] for hit in body["items"]] == [near.id, far.id]
@@ -33,23 +33,23 @@ def test_limit(client: TestClient, make: Factories) -> None:
     for _ in range(3):
         make.article(embedding=unit_vector(1))
 
-    body = client.get("/api/v1/search", params={"q": "x", "limit": "2"}).json()
+    body = client.get("/api/v1/profiles/main/search", params={"q": "x", "limit": "2"}).json()
 
     assert len(body["items"]) == 2
 
 
 def test_blank_query_is_a_bad_request(client: TestClient) -> None:
-    assert client.get("/api/v1/search", params={"q": "  "}).status_code == 400
-    assert client.get("/api/v1/search", params={"q": ""}).status_code == 422
+    assert client.get("/api/v1/profiles/main/search", params={"q": "  "}).status_code == 400
+    assert client.get("/api/v1/profiles/main/search", params={"q": ""}).status_code == 422
 
 
 def test_failing_embedding_api_is_a_bad_gateway(
     client: TestClient, embedders: dict[str, FakeEmbedder]
 ) -> None:
-    client.get("/api/v1/search", params={"q": "warm up"})
+    client.get("/api/v1/profiles/main/search", params={"q": "warm up"})
     embedders[TEST_MODEL].fail = True
 
-    response = client.get("/api/v1/search", params={"q": "postgres"})
+    response = client.get("/api/v1/profiles/main/search", params={"q": "postgres"})
 
     assert response.status_code == 502
     assert response.headers["content-type"] == "application/problem+json"

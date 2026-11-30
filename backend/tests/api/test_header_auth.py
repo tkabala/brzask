@@ -6,7 +6,7 @@ import feedparser
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from brzask.config.settings import AuthSettings
@@ -98,14 +98,19 @@ def test_no_password_login(app: FastAPI) -> None:
 
 
 def test_open_links(app: FastAPI, make: Factories, session: Session) -> None:
-    article = make.article(link="https://news.example/a", digest_date=date(2026, 10, 21))
+    alice = session.scalars(select(User).where(User.username == "alice")).one()
+    alices = make.default_profile_of(alice)
+    article = make.article(link="https://news.example/a", profile=alices)
     session.commit()
-    signed = f"/open?id={article.id}&sig={link_signature(SECRET, article.id)}"
+    sig = link_signature(SECRET, article.id, profile_id=alices.id)
+    unsigned = f"/open?p={alices.id}&id={article.id}"
     stranger, proxy = from_(app, STRANGER), from_(app, PROXY)
 
-    assert stranger.get(signed).status_code == 302
-    assert stranger.get(f"/open?id={article.id}", headers=USER).status_code == 401
-    assert proxy.get(f"/open?id={article.id}", headers=USER).status_code == 302
+    assert stranger.get(f"{unsigned}&sig={sig}").status_code == 302
+    assert stranger.get(unsigned, headers=USER).status_code == 401
+    assert proxy.get(unsigned, headers=USER).status_code == 302
+    # A link from before profiles opens in the owner's profile, not hers.
+    assert proxy.get(f"/open?id={article.id}", headers=USER).status_code == 401
 
 
 def test_another_header_name(app: FastAPI, auth_settings: AuthSettings) -> None:
@@ -151,9 +156,9 @@ def test_feed_links_use_the_public_origin_behind_a_trusted_proxy(
     forged = from_(app, STRANGER).get("/feed", params={"token": value}, headers=headers)
 
     [entry] = feedparser.parse(behind.content).entries
-    assert entry.link.startswith("https://news.example/open?id=")
+    assert entry.link.startswith("https://news.example/open?p=")
     [entry] = feedparser.parse(forged.content).entries
-    assert entry.link.startswith("http://news.example/open?id=")
+    assert entry.link.startswith("http://news.example/open?p=")
 
 
 def test_header_naming_nobody_is_403_with_the_fix(app: FastAPI) -> None:

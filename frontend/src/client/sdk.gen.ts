@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddInterestData, AddInterestErrors, AddInterestResponses, AddSourceData, AddSourceErrors, AddSourceResponses, ApproveChangeData, ApproveChangeErrors, ApproveChangeResponses, AskQuestionData, AskQuestionErrors, AskQuestionResponses, ChangeInterestData, ChangeInterestErrors, ChangeInterestResponses, ChangeSourceData, ChangeSourceErrors, ChangeSourceResponses, ConversationMarkdownData, ConversationMarkdownErrors, ConversationMarkdownResponses, DeletePauseData, DeletePauseErrors, DeletePauseResponses, DiveMarkdownData, DiveMarkdownErrors, DiveMarkdownResponses, ExportSourcesData, ExportSourcesErrors, ExportSourcesResponses, GetArticleData, GetArticleErrors, GetArticleRankingData, GetArticleRankingErrors, GetArticleRankingResponses, GetArticleResponses, GetBriefData, GetBriefErrors, GetBriefResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetDigestData, GetDigestErrors, GetDigestResponses, GetDiveData, GetDiveErrors, GetDiveResponses, GetFeedData, GetFeedErrors, GetFeedResponses, GetInterestData, GetInterestErrors, GetInterestResponses, GetPauseData, GetPauseErrors, GetPauseResponses, GetRunData, GetRunErrors, GetRunResponses, GetSessionStateData, GetSessionStateResponses, GetSourceData, GetSourceErrors, GetSourceResponses, GetTodayDigestData, GetTodayDigestErrors, GetTodayDigestResponses, HealthzData, HealthzResponses, ImportSourcesData, ImportSourcesErrors, ImportSourcesResponses, ListArticleDivesData, ListArticleDivesErrors, ListArticleDivesResponses, ListChangesData, ListChangesErrors, ListChangesResponses, ListDigestsData, ListDigestsErrors, ListDigestsResponses, ListDivesData, ListDivesErrors, ListDivesResponses, ListInterestsData, ListInterestsErrors, ListInterestsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListSourcesData, ListSourcesErrors, ListSourcesResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, OpenLinkData, OpenLinkErrors, ReadDiveData, ReadDiveErrors, ReadDiveResponses, ReadStatusData, ReadStatusErrors, ReadStatusResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RecordBriefOpenData, RecordBriefOpenErrors, RecordBriefOpenResponses, RejectChangeData, RejectChangeErrors, RejectChangeResponses, RetryAnswerData, RetryAnswerErrors, RetryAnswerResponses, RetryDiveData, RetryDiveErrors, RetryDiveResponses, SearchAnswerData, SearchAnswerErrors, SearchAnswerResponses, SearchData, SearchErrors, SearchResponses, SetPauseData, SetPauseErrors, SetPauseResponses, StartDiveData, StartDiveErrors, StartDiveResponses } from './types.gen';
+import type { AddInterestData, AddInterestErrors, AddInterestResponses, AddSourceData, AddSourceErrors, AddSourceResponses, ApproveChangeData, ApproveChangeErrors, ApproveChangeResponses, AskQuestionData, AskQuestionErrors, AskQuestionResponses, ChangeInterestData, ChangeInterestErrors, ChangeInterestResponses, ChangeProfileData, ChangeProfileErrors, ChangeProfileResponses, ChangeSourceData, ChangeSourceErrors, ChangeSourceResponses, ConversationMarkdownData, ConversationMarkdownErrors, ConversationMarkdownResponses, CreateProfileData, CreateProfileErrors, CreateProfileResponses, DeletePauseData, DeletePauseErrors, DeletePauseResponses, DeleteProfileData, DeleteProfileErrors, DeleteProfileResponses, DiveMarkdownData, DiveMarkdownErrors, DiveMarkdownResponses, ExportSourcesData, ExportSourcesErrors, ExportSourcesResponses, GetArticleData, GetArticleErrors, GetArticleRankingData, GetArticleRankingErrors, GetArticleRankingResponses, GetArticleResponses, GetBriefData, GetBriefErrors, GetBriefResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetDigestData, GetDigestErrors, GetDigestResponses, GetDiveData, GetDiveErrors, GetDiveResponses, GetFeedData, GetFeedErrors, GetFeedResponses, GetInterestData, GetInterestErrors, GetInterestResponses, GetMeData, GetMeErrors, GetMeResponses, GetPauseData, GetPauseErrors, GetPauseResponses, GetRunData, GetRunErrors, GetRunResponses, GetSessionStateData, GetSessionStateResponses, GetSourceData, GetSourceErrors, GetSourceResponses, GetTodayDigestData, GetTodayDigestErrors, GetTodayDigestResponses, HealthzData, HealthzResponses, ImportSourcesData, ImportSourcesErrors, ImportSourcesResponses, ListArticleDivesData, ListArticleDivesErrors, ListArticleDivesResponses, ListChangesData, ListChangesErrors, ListChangesResponses, ListDigestsData, ListDigestsErrors, ListDigestsResponses, ListDivesData, ListDivesErrors, ListDivesResponses, ListInterestsData, ListInterestsErrors, ListInterestsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListSourcesData, ListSourcesErrors, ListSourcesResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, OpenLinkData, OpenLinkErrors, ReadDiveData, ReadDiveErrors, ReadDiveResponses, ReadStatusData, ReadStatusErrors, ReadStatusResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RecordBriefOpenData, RecordBriefOpenErrors, RecordBriefOpenResponses, RejectChangeData, RejectChangeErrors, RejectChangeResponses, RetryAnswerData, RetryAnswerErrors, RetryAnswerResponses, RetryDiveData, RetryDiveErrors, RetryDiveResponses, SearchAnswerData, SearchAnswerErrors, SearchAnswerResponses, SearchData, SearchErrors, SearchResponses, SetPauseData, SetPauseErrors, SetPauseResponses, StartDiveData, StartDiveErrors, StartDiveResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -23,13 +23,13 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  *
  * Newest first, with how many articles each day had and how many were opened.
  */
-export const listDigests = <ThrowOnError extends boolean = false>(options?: Options<ListDigestsData, ThrowOnError>): RequestResult<ListDigestsResponses, ListDigestsErrors, ThrowOnError> => (options?.client ?? client).get<ListDigestsResponses, ListDigestsErrors, ThrowOnError>({
+export const listDigests = <ThrowOnError extends boolean = false>(options: Options<ListDigestsData, ThrowOnError>): RequestResult<ListDigestsResponses, ListDigestsErrors, ThrowOnError> => (options.client ?? client).get<ListDigestsResponses, ListDigestsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/digests',
+    url: '/api/v1/profiles/{slug}/digests',
     ...options
 });
 
@@ -38,13 +38,13 @@ export const listDigests = <ThrowOnError extends boolean = false>(options?: Opti
  *
  * Today in the configured time zone (TZ); empty until the digest has run.
  */
-export const getTodayDigest = <ThrowOnError extends boolean = false>(options?: Options<GetTodayDigestData, ThrowOnError>): RequestResult<GetTodayDigestResponses, GetTodayDigestErrors, ThrowOnError> => (options?.client ?? client).get<GetTodayDigestResponses, GetTodayDigestErrors, ThrowOnError>({
+export const getTodayDigest = <ThrowOnError extends boolean = false>(options: Options<GetTodayDigestData, ThrowOnError>): RequestResult<GetTodayDigestResponses, GetTodayDigestErrors, ThrowOnError> => (options.client ?? client).get<GetTodayDigestResponses, GetTodayDigestErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/digests/today',
+    url: '/api/v1/profiles/{slug}/digests/today',
     ...options
 });
 
@@ -59,7 +59,7 @@ export const getDigest = <ThrowOnError extends boolean = false>(options: Options
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/digests/{day}',
+    url: '/api/v1/profiles/{slug}/digests/{day}',
     ...options
 });
 
@@ -72,7 +72,7 @@ export const getArticle = <ThrowOnError extends boolean = false>(options: Option
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/articles/{article_id}',
+    url: '/api/v1/profiles/{slug}/articles/{article_id}',
     ...options
 });
 
@@ -87,7 +87,7 @@ export const getBrief = <ThrowOnError extends boolean = false>(options: Options<
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/articles/{article_id}/brief',
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/brief',
     ...options
 });
 
@@ -104,7 +104,7 @@ export const recordBriefOpen = <ThrowOnError extends boolean = false>(options: O
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/articles/{article_id}/brief-open',
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/brief-open',
     ...options
 });
 
@@ -117,7 +117,7 @@ export const getArticleRanking = <ThrowOnError extends boolean = false>(options:
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/articles/{article_id}/ranking',
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/ranking',
     ...options
 });
 
@@ -130,7 +130,7 @@ export const listArticleDives = <ThrowOnError extends boolean = false>(options: 
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/articles/{article_id}/deep-dives',
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/deep-dives',
     ...options
 });
 
@@ -146,7 +146,7 @@ export const startDive = <ThrowOnError extends boolean = false>(options: Options
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/articles/{article_id}/deep-dives',
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/deep-dives',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -157,13 +157,13 @@ export const startDive = <ThrowOnError extends boolean = false>(options: Options
 /**
  * List deep dives
  */
-export const listDives = <ThrowOnError extends boolean = false>(options?: Options<ListDivesData, ThrowOnError>): RequestResult<ListDivesResponses, ListDivesErrors, ThrowOnError> => (options?.client ?? client).get<ListDivesResponses, ListDivesErrors, ThrowOnError>({
+export const listDives = <ThrowOnError extends boolean = false>(options: Options<ListDivesData, ThrowOnError>): RequestResult<ListDivesResponses, ListDivesErrors, ThrowOnError> => (options.client ?? client).get<ListDivesResponses, ListDivesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/deep-dives',
+    url: '/api/v1/profiles/{slug}/deep-dives',
     ...options
 });
 
@@ -176,7 +176,7 @@ export const getDive = <ThrowOnError extends boolean = false>(options: Options<G
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/deep-dives/{dive_id}',
+    url: '/api/v1/profiles/{slug}/deep-dives/{dive_id}',
     ...options
 });
 
@@ -191,7 +191,7 @@ export const readDive = <ThrowOnError extends boolean = false>(options: Options<
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/deep-dives/{dive_id}/read',
+    url: '/api/v1/profiles/{slug}/deep-dives/{dive_id}/read',
     ...options
 });
 
@@ -206,7 +206,7 @@ export const retryDive = <ThrowOnError extends boolean = false>(options: Options
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/deep-dives/{dive_id}/retry',
+    url: '/api/v1/profiles/{slug}/deep-dives/{dive_id}/retry',
     ...options
 });
 
@@ -221,7 +221,7 @@ export const diveMarkdown = <ThrowOnError extends boolean = false>(options: Opti
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/deep-dives/{dive_id}/markdown',
+    url: '/api/v1/profiles/{slug}/deep-dives/{dive_id}/markdown',
     ...options
 });
 
@@ -236,7 +236,7 @@ export const getConversation = <ThrowOnError extends boolean = false>(options: O
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/articles/{article_id}/conversation',
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/conversation',
     ...options
 });
 
@@ -253,7 +253,7 @@ export const askQuestion = <ThrowOnError extends boolean = false>(options: Optio
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/articles/{article_id}/conversation/messages',
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/conversation/messages',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -272,7 +272,7 @@ export const retryAnswer = <ThrowOnError extends boolean = false>(options: Optio
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/conversation-messages/{message_id}/retry',
+    url: '/api/v1/profiles/{slug}/conversation-messages/{message_id}/retry',
     ...options
 });
 
@@ -289,7 +289,7 @@ export const searchAnswer = <ThrowOnError extends boolean = false>(options: Opti
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/conversation-messages/{message_id}/search',
+    url: '/api/v1/profiles/{slug}/conversation-messages/{message_id}/search',
     ...options
 });
 
@@ -304,7 +304,7 @@ export const conversationMarkdown = <ThrowOnError extends boolean = false>(optio
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/articles/{article_id}/conversation/markdown',
+    url: '/api/v1/profiles/{slug}/articles/{article_id}/conversation/markdown',
     ...options
 });
 
@@ -322,8 +322,72 @@ export const search = <ThrowOnError extends boolean = false>(options: Options<Se
             name: 'brzask_session',
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/search',
+    url: '/api/v1/profiles/{slug}/search',
     ...options
+});
+
+/**
+ * List interests
+ *
+ * In the order they were added, as prompts list them. Not paginated: a reader has a handful.
+ */
+export const listInterests = <ThrowOnError extends boolean = false>(options: Options<ListInterestsData, ThrowOnError>): RequestResult<ListInterestsResponses, ListInterestsErrors, ThrowOnError> => (options.client ?? client).get<ListInterestsResponses, ListInterestsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/{slug}/interests',
+    ...options
+});
+
+/**
+ * Add an interest
+ */
+export const addInterest = <ThrowOnError extends boolean = false>(options: Options<AddInterestData, ThrowOnError>): RequestResult<AddInterestResponses, AddInterestErrors, ThrowOnError> => (options.client ?? client).post<AddInterestResponses, AddInterestErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/{slug}/interests',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get an interest
+ */
+export const getInterest = <ThrowOnError extends boolean = false>(options: Options<GetInterestData, ThrowOnError>): RequestResult<GetInterestResponses, GetInterestErrors, ThrowOnError> => (options.client ?? client).get<GetInterestResponses, GetInterestErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/{slug}/interests/{interest_id}',
+    ...options
+});
+
+/**
+ * Change an interest or its notes
+ *
+ * Interests are not deleted; an inactive one keeps its history.
+ */
+export const changeInterest = <ThrowOnError extends boolean = false>(options: Options<ChangeInterestData, ThrowOnError>): RequestResult<ChangeInterestResponses, ChangeInterestErrors, ThrowOnError> => (options.client ?? client).patch<ChangeInterestResponses, ChangeInterestErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/{slug}/interests/{interest_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -427,70 +491,6 @@ export const changeSource = <ThrowOnError extends boolean = false>(options: Opti
             type: 'apiKey'
         }, { scheme: 'bearer', type: 'http' }],
     url: '/api/v1/sources/{source_id}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * List interests
- *
- * In the order they were added, as prompts list them. Not paginated: a reader has a handful.
- */
-export const listInterests = <ThrowOnError extends boolean = false>(options?: Options<ListInterestsData, ThrowOnError>): RequestResult<ListInterestsResponses, ListInterestsErrors, ThrowOnError> => (options?.client ?? client).get<ListInterestsResponses, ListInterestsErrors, ThrowOnError>({
-    security: [{
-            in: 'cookie',
-            name: 'brzask_session',
-            type: 'apiKey'
-        }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/interests',
-    ...options
-});
-
-/**
- * Add an interest
- */
-export const addInterest = <ThrowOnError extends boolean = false>(options: Options<AddInterestData, ThrowOnError>): RequestResult<AddInterestResponses, AddInterestErrors, ThrowOnError> => (options.client ?? client).post<AddInterestResponses, AddInterestErrors, ThrowOnError>({
-    security: [{
-            in: 'cookie',
-            name: 'brzask_session',
-            type: 'apiKey'
-        }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/interests',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * Get an interest
- */
-export const getInterest = <ThrowOnError extends boolean = false>(options: Options<GetInterestData, ThrowOnError>): RequestResult<GetInterestResponses, GetInterestErrors, ThrowOnError> => (options.client ?? client).get<GetInterestResponses, GetInterestErrors, ThrowOnError>({
-    security: [{
-            in: 'cookie',
-            name: 'brzask_session',
-            type: 'apiKey'
-        }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/interests/{interest_id}',
-    ...options
-});
-
-/**
- * Change an interest or its notes
- *
- * Interests are not deleted; an inactive one keeps its history.
- */
-export const changeInterest = <ThrowOnError extends boolean = false>(options: Options<ChangeInterestData, ThrowOnError>): RequestResult<ChangeInterestResponses, ChangeInterestErrors, ThrowOnError> => (options.client ?? client).patch<ChangeInterestResponses, ChangeInterestErrors, ThrowOnError>({
-    security: [{
-            in: 'cookie',
-            name: 'brzask_session',
-            type: 'apiKey'
-        }, { scheme: 'bearer', type: 'http' }],
-    url: '/api/v1/interests/{interest_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -632,6 +632,73 @@ export const setPause = <ThrowOnError extends boolean = false>(options: Options<
 });
 
 /**
+ * Who is asking, and their profiles
+ *
+ * A token sees only the profile it is bound to.
+ */
+export const getMe = <ThrowOnError extends boolean = false>(options?: Options<GetMeData, ThrowOnError>): RequestResult<GetMeResponses, GetMeErrors, ThrowOnError> => (options?.client ?? client).get<GetMeResponses, GetMeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/me',
+    ...options
+});
+
+/**
+ * Create a profile
+ */
+export const createProfile = <ThrowOnError extends boolean = false>(options: Options<CreateProfileData, ThrowOnError>): RequestResult<CreateProfileResponses, CreateProfileErrors, ThrowOnError> => (options.client ?? client).post<CreateProfileResponses, CreateProfileErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a profile
+ *
+ * With its digests, opens, interests, deep dives, conversations and tokens.
+ * 409 for the user's last profile.
+ */
+export const deleteProfile = <ThrowOnError extends boolean = false>(options: Options<DeleteProfileData, ThrowOnError>): RequestResult<DeleteProfileResponses, DeleteProfileErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProfileResponses, DeleteProfileErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/{slug}',
+    ...options
+});
+
+/**
+ * Rename a profile
+ *
+ * Links and bookmarks with the old slug stop working.
+ */
+export const changeProfile = <ThrowOnError extends boolean = false>(options: Options<ChangeProfileData, ThrowOnError>): RequestResult<ChangeProfileResponses, ChangeProfileErrors, ThrowOnError> => (options.client ?? client).patch<ChangeProfileResponses, ChangeProfileErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/{slug}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Log in with the password
  *
  * Sets the session cookie. After too many wrong passwords, 429 with Retry-After.
@@ -670,10 +737,12 @@ export const getSessionState = <ThrowOnError extends boolean = false>(options?: 
 /**
  * Open an article
  *
- * Redirects to the article and records its first open; later opens change nothing.
+ * Redirects to the article and records its first open in the profile; later
+ * opens change nothing.
  *
- * Works with the signature from the article's `open_url` or with a session.
- * With `t`, a video opens at that second; the signature covers it.
+ * Works with the signature from the article's `open_url`, or with a session
+ * of the profile's user. With `t`, a video opens at that second; the
+ * signature covers it, and the profile.
  */
 export const openLink = <ThrowOnError extends boolean = false>(options: Options<OpenLinkData, ThrowOnError>): RequestResult<unknown, OpenLinkErrors, ThrowOnError> => (options.client ?? client).get<unknown, OpenLinkErrors, ThrowOnError>({
     security: [{
@@ -688,7 +757,8 @@ export const openLink = <ThrowOnError extends boolean = false>(options: Options<
 /**
  * The digest as an Atom feed
  *
- * The last seven days with a digest, each article linking through `/open`.
+ * The last seven days with a digest of the token's profile, each article linking
+ * through `/open`.
  */
 export const getFeed = <ThrowOnError extends boolean = false>(options?: Options<GetFeedData, ThrowOnError>): RequestResult<GetFeedResponses, GetFeedErrors, ThrowOnError> => (options?.client ?? client).get<GetFeedResponses, GetFeedErrors, ThrowOnError>({ url: '/feed', ...options });
 

@@ -15,8 +15,9 @@ from brzask.api import problems
 from brzask.api.auth import AuthConfig, SessionCookie, identify
 from brzask.api.deps import MAX_API_ID, NO_NUL, DbSession
 from brzask.api.problems import ProblemError
-from brzask.db.models import UserRole
+from brzask.db.models import Profile
 from brzask.services import auth
+from brzask.services.errors import NotFoundError
 from brzask.services.opens import article_link, open_article
 from brzask.services.profiles import default_profile
 from brzask.urls import at_second
@@ -24,6 +25,15 @@ from brzask.urls import at_second
 router = APIRouter(tags=["articles"])
 
 ArticleId = Annotated[int, Query(alias="id", ge=1, le=MAX_API_ID, description="Article ID.")]
+ProfileId = Annotated[
+    int | None,
+    Query(
+        alias="p",
+        ge=1,
+        le=MAX_API_ID,
+        description="The profile the open is recorded in; the default one when left out.",
+    ),
+]
 
 Signature = Annotated[
     str | None,
@@ -65,16 +75,19 @@ def open_link(
     config: AuthConfig,
     token: SessionCookie,
     article_id: ArticleId,
+    profile_id: ProfileId = None,
     t: Second = None,
     sig: Signature = None,
 ) -> RedirectResponse:
-    """Redirects to the article and records its first open; later opens change nothing.
+    """Redirects to the article and records its first open in the profile; later
+    opens change nothing.
 
-    Works with the signature from the article's `open_url` or with a session.
-    With `t`, a video opens at that second; the signature covers it.
+    Works with the signature from the article's `open_url`, or with a session
+    of the profile's user. With `t`, a video opens at that second; the
+    signature covers it, and the profile.
     """
-    _check_access(request, session, config, token, article_id, t, sig)
-    link = open_article(session, default_profile(session).id, article_id, datetime.now(UTC))
+    profile = _check_access(request, session, config, token, profile_id, article_id, t, sig)
+    link = open_article(session, profile.id, article_id, datetime.now(UTC))
     return _redirect(link, t)
 
 
@@ -85,13 +98,14 @@ def peek_link(
     config: AuthConfig,
     token: SessionCookie,
     article_id: ArticleId,
+    profile_id: ProfileId = None,
     t: Second = None,
     sig: Signature = None,
 ) -> RedirectResponse:
     """The same redirect without recording, so link checkers and previews that
     only look do not count as reading."""
-    _check_access(request, session, config, token, article_id, t, sig)
-    return _redirect(article_link(session, article_id), t)
+    profile = _check_access(request, session, config, token, profile_id, article_id, t, sig)
+    return _redirect(article_link(session, profile.id, article_id), t)
 
 
 def _redirect(link: str, t: int | None) -> RedirectResponse:
@@ -104,17 +118,32 @@ def _check_access(
     session: DbSession,
     config: AuthConfig,
     token: str | None,
+    profile_id: int | None,
     article_id: int,
     t: int | None,
     sig: str | None,
-) -> None:
-    """Links are opened from feed readers and mail, which send no session: a
-    valid signature is enough, and an admin's request works without one."""
+) -> Profile:
+    """The profile to record the open in, when the request may open the link.
+
+    Links are opened from feed readers and mail, which send no session: a
+    valid signature is enough. Without one, the request needs a session of
+    the profile's user. Links from before profiles carry no `p` and record in
+    the default profile.
+    """
+    profile = default_profile(session) if profile_id is None else session.get(Profile, profile_id)
+    if profile is None:
+        raise NotFoundError(f"no profile {profile_id}")
     if config.mode == "none":
-        return
-    if auth.link_signature_matches(config.signing_secret(), article_id, sig, t):
-        return
+        return profile
+    if auth.link_signature_matches(
+        config.signing_secret(), article_id, sig, t, profile_id=profile_id
+    ):
+        return profile
     identity = identify(request, session, config, token)
-    if identity is not None and identity.role is UserRole.ADMIN:
-        return
+    if (
+        identity is not None
+        and identity.user_id == profile.user_id
+        and identity.profile_id in (None, profile.id)
+    ):
+        return profile
     raise ProblemError(HTTPStatus.UNAUTHORIZED, "This link is not signed; log in to open it.")

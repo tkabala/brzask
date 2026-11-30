@@ -11,8 +11,9 @@ from pydantic import BaseModel, BeforeValidator, Field
 from brzask.api import problems
 from brzask.api.articles import ArticleOut
 from brzask.api.auth import Auth, AuthConfig
-from brzask.api.deps import CurrentProfile, DbSession
+from brzask.api.deps import DbSession
 from brzask.api.pagination import DEFAULT_LIMIT, CursorParam, Limit, Page, decode_cursor, page
+from brzask.api.profiles import CurrentProfile
 from brzask.config import get_settings
 from brzask.db.models import Profile
 from brzask.repositories.articles import DigestDay

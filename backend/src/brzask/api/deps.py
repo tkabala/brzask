@@ -7,8 +7,6 @@ from fastapi import Depends, Path, Request
 from sqlalchemy.orm import Session, sessionmaker
 
 from brzask.api.clients import ApiClients
-from brzask.db.models import Profile
-from brzask.services.profiles import default_profile
 from brzask.services.refs import MAX_ID
 
 # Who changes are recorded as when no user name or token says more.
@@ -40,14 +38,6 @@ def get_clients(request: Request) -> ApiClients:
 DbSession = Annotated[Session, Depends(get_session, scope="function")]
 Sessions = Annotated[sessionmaker[Session], Depends(get_sessions)]
 Clients = Annotated[ApiClients, Depends(get_clients)]
-
-
-def get_current_profile(session: DbSession) -> Profile:
-    """The profile a route reads and changes."""
-    return default_profile(session)
-
-
-CurrentProfile = Annotated[Profile, Depends(get_current_profile)]
 
 # The largest ID the API takes: within Postgres bigints, so a larger number is no
 # ID rather than a database error, and exact in JavaScript (2**53 - 1), which

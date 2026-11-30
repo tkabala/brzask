@@ -88,18 +88,21 @@ def test_never_redirects_to_a_non_web_link(
 def test_articles_carry_their_open_url(client: TestClient, make: Factories) -> None:
     article = make.article(digest_date=date(2026, 10, 21))
 
-    body = client.get("/api/v1/digests/2026-10-21").json()
+    body = client.get("/api/v1/profiles/main/digests/2026-10-21").json()
 
-    assert body["articles"][0]["open_url"] == f"/open?id={article.id}"
+    assert body["articles"][0]["open_url"] == f"/open?p={make.default_profile().id}&id={article.id}"
 
 
 @pytest.mark.parametrize("base_url_setting", ["https://h.example/brzask"])
 def test_open_url_carries_the_prefix(client: TestClient, make: Factories) -> None:
     article = make.article(digest_date=date(2026, 10, 21))
 
-    body = client.get("/brzask/api/v1/digests/2026-10-21").json()
+    body = client.get("/brzask/api/v1/profiles/main/digests/2026-10-21").json()
 
-    assert body["articles"][0]["open_url"] == f"/brzask/open?id={article.id}"
+    assert (
+        body["articles"][0]["open_url"]
+        == f"/brzask/open?p={make.default_profile().id}&id={article.id}"
+    )
     assert client.get(body["articles"][0]["open_url"], follow_redirects=False).status_code == 302
 
 
@@ -153,3 +156,49 @@ def test_signature_without_t_does_not_accept_a_t(
     assert no_redirects.head(f"/open?id={article.id}&t=754&sig={sig}").status_code == 401
     assert opened_at(session, article) is None
     assert no_redirects.get(f"/open?id={article.id}&sig={sig}").status_code == 302
+
+
+@pytest.mark.parametrize("auth_settings", ["password"], indirect=True)
+def test_a_signed_link_records_the_open_in_its_profile(
+    no_redirects: TestClient, make: Factories, session: Session
+) -> None:
+    fun = make.profile(make.owner(), "fun")
+    article = make.article(profile=fun)
+    make.reader_row(article)  # also in `main`, unopened there
+    session.commit()
+    sig = link_signature(SECRET, article.id, profile_id=fun.id)
+
+    response = no_redirects.get("/open", params={"p": fun.id, "id": article.id, "sig": sig})
+
+    assert response.status_code == 302
+    assert make.reader(article, fun).opened_at is not None
+    assert make.reader(article).opened_at is None
+
+
+@pytest.mark.parametrize("auth_settings", ["password"], indirect=True)
+def test_an_old_link_without_p_records_in_the_default_profile(
+    no_redirects: TestClient, make: Factories, session: Session
+) -> None:
+    article = make.article()
+    session.commit()
+    sig = link_signature(SECRET, article.id)
+
+    response = no_redirects.get("/open", params={"id": article.id, "sig": sig})
+
+    assert response.status_code == 302
+    assert make.reader(article).opened_at is not None
+
+
+@pytest.mark.parametrize("auth_settings", ["password"], indirect=True)
+def test_a_signature_for_another_profile_does_not_open(
+    no_redirects: TestClient, make: Factories, session: Session
+) -> None:
+    fun = make.profile(make.owner(), "fun")
+    article = make.article(profile=fun)
+    session.commit()
+    main_sig = link_signature(SECRET, article.id, profile_id=make.default_profile().id)
+
+    response = no_redirects.get("/open", params={"p": fun.id, "id": article.id, "sig": main_sig})
+
+    assert response.status_code == 401
+    assert make.reader(article, fun).opened_at is None

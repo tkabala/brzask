@@ -6,7 +6,7 @@
     "version": "0.4.0"
   },
   "paths": {
-    "/api/v1/digests": {
+    "/api/v1/profiles/{slug}/digests": {
       "get": {
         "tags": [
           "digests"
@@ -23,6 +23,18 @@
           }
         ],
         "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          },
           {
             "name": "limit",
             "in": "query",
@@ -89,8 +101,8 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -113,7 +125,7 @@
         }
       }
     },
-    "/api/v1/digests/today": {
+    "/api/v1/profiles/{slug}/digests/today": {
       "get": {
         "tags": [
           "digests"
@@ -121,6 +133,28 @@
         "summary": "Today's digest",
         "description": "Today in the configured time zone (TZ); empty until the digest has run.",
         "operationId": "get_today_digest",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -143,8 +177,8 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -153,19 +187,21 @@
                 }
               }
             }
-          }
-        },
-        "security": [
-          {
-            "APIKeyCookie": []
           },
-          {
-            "HTTPBearer": []
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
-        ]
+        }
       }
     },
-    "/api/v1/digests/{day}": {
+    "/api/v1/profiles/{slug}/digests/{day}": {
       "get": {
         "tags": [
           "digests"
@@ -193,6 +229,18 @@
               "title": "Day"
             },
             "description": "YYYY-MM-DD."
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -208,91 +256,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/articles/{article_id}": {
-      "get": {
-        "tags": [
-          "articles"
-        ],
-        "summary": "Get an article",
-        "operationId": "get_article",
-        "security": [
-          {
-            "APIKeyCookie": []
-          },
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "article_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "title": "Article Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ArticleOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -326,7 +289,93 @@
         }
       }
     },
-    "/api/v1/articles/{article_id}/brief": {
+    "/api/v1/profiles/{slug}/articles/{article_id}": {
+      "get": {
+        "tags": [
+          "articles"
+        ],
+        "summary": "Get an article",
+        "operationId": "get_article",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "title": "Article Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{slug}/articles/{article_id}/brief": {
       "get": {
         "tags": [
           "articles"
@@ -353,6 +402,18 @@
               "minimum": 1,
               "title": "Article Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -368,17 +429,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -412,7 +462,7 @@
         }
       }
     },
-    "/api/v1/articles/{article_id}/brief-open": {
+    "/api/v1/profiles/{slug}/articles/{article_id}/brief-open": {
       "post": {
         "tags": [
           "articles"
@@ -439,6 +489,18 @@
               "minimum": 1,
               "title": "Article Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -447,17 +509,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -491,7 +542,7 @@
         }
       }
     },
-    "/api/v1/articles/{article_id}/ranking": {
+    "/api/v1/profiles/{slug}/articles/{article_id}/ranking": {
       "get": {
         "tags": [
           "articles"
@@ -517,6 +568,18 @@
               "minimum": 1,
               "title": "Article Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -532,17 +595,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -576,7 +628,7 @@
         }
       }
     },
-    "/api/v1/articles/{article_id}/deep-dives": {
+    "/api/v1/profiles/{slug}/articles/{article_id}/deep-dives": {
       "get": {
         "tags": [
           "deep dives"
@@ -602,6 +654,18 @@
               "minimum": 1,
               "title": "Article Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -617,17 +681,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -686,6 +739,18 @@
               "minimum": 1,
               "title": "Article Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "requestBody": {
@@ -731,17 +796,6 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -777,7 +831,7 @@
         }
       }
     },
-    "/api/v1/deep-dives": {
+    "/api/v1/profiles/{slug}/deep-dives": {
       "get": {
         "tags": [
           "deep dives"
@@ -793,6 +847,18 @@
           }
         ],
         "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          },
           {
             "name": "limit",
             "in": "query",
@@ -859,8 +925,8 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -883,7 +949,7 @@
         }
       }
     },
-    "/api/v1/deep-dives/{dive_id}": {
+    "/api/v1/profiles/{slug}/deep-dives/{dive_id}": {
       "get": {
         "tags": [
           "deep dives"
@@ -909,6 +975,18 @@
               "minimum": 1,
               "title": "Dive Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -924,17 +1002,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -968,7 +1035,7 @@
         }
       }
     },
-    "/api/v1/deep-dives/{dive_id}/read": {
+    "/api/v1/profiles/{slug}/deep-dives/{dive_id}/read": {
       "post": {
         "tags": [
           "deep dives"
@@ -995,6 +1062,18 @@
               "minimum": 1,
               "title": "Dive Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -1003,17 +1082,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -1047,7 +1115,7 @@
         }
       }
     },
-    "/api/v1/deep-dives/{dive_id}/retry": {
+    "/api/v1/profiles/{slug}/deep-dives/{dive_id}/retry": {
       "post": {
         "tags": [
           "deep dives"
@@ -1074,6 +1142,18 @@
               "minimum": 1,
               "title": "Dive Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -1089,17 +1169,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -1144,7 +1213,7 @@
         }
       }
     },
-    "/api/v1/deep-dives/{dive_id}/markdown": {
+    "/api/v1/profiles/{slug}/deep-dives/{dive_id}/markdown": {
       "get": {
         "tags": [
           "deep dives"
@@ -1171,6 +1240,18 @@
               "minimum": 1,
               "title": "Dive Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -1186,17 +1267,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -1241,7 +1311,7 @@
         }
       }
     },
-    "/api/v1/articles/{article_id}/conversation": {
+    "/api/v1/profiles/{slug}/articles/{article_id}/conversation": {
       "get": {
         "tags": [
           "conversations"
@@ -1268,6 +1338,18 @@
               "minimum": 1,
               "title": "Article Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -1283,17 +1365,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -1327,7 +1398,7 @@
         }
       }
     },
-    "/api/v1/articles/{article_id}/conversation/messages": {
+    "/api/v1/profiles/{slug}/articles/{article_id}/conversation/messages": {
       "post": {
         "tags": [
           "conversations"
@@ -1354,6 +1425,18 @@
               "minimum": 1,
               "title": "Article Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "requestBody": {
@@ -1399,17 +1482,6 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -1445,7 +1517,7 @@
         }
       }
     },
-    "/api/v1/conversation-messages/{message_id}/retry": {
+    "/api/v1/profiles/{slug}/conversation-messages/{message_id}/retry": {
       "post": {
         "tags": [
           "conversations"
@@ -1472,6 +1544,18 @@
               "minimum": 1,
               "title": "Message Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -1487,17 +1571,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -1542,7 +1615,7 @@
         }
       }
     },
-    "/api/v1/conversation-messages/{message_id}/search": {
+    "/api/v1/profiles/{slug}/conversation-messages/{message_id}/search": {
       "post": {
         "tags": [
           "conversations"
@@ -1569,6 +1642,18 @@
               "minimum": 1,
               "title": "Message Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -1584,17 +1669,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -1639,7 +1713,7 @@
         }
       }
     },
-    "/api/v1/articles/{article_id}/conversation/markdown": {
+    "/api/v1/profiles/{slug}/articles/{article_id}/conversation/markdown": {
       "get": {
         "tags": [
           "conversations"
@@ -1666,6 +1740,18 @@
               "minimum": 1,
               "title": "Article Id"
             }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
           }
         ],
         "responses": {
@@ -1681,17 +1767,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -1725,7 +1800,7 @@
         }
       }
     },
-    "/api/v1/search": {
+    "/api/v1/profiles/{slug}/search": {
       "get": {
         "tags": [
           "search"
@@ -1742,6 +1817,18 @@
           }
         ],
         "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          },
           {
             "name": "q",
             "in": "query",
@@ -1804,8 +1891,8 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/problem+json": {},
               "application/json": {
@@ -1830,6 +1917,406 @@
             "content": {
               "application/problem+json": {},
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{slug}/interests": {
+      "get": {
+        "tags": [
+          "interests"
+        ],
+        "summary": "List interests",
+        "description": "In the order they were added, as prompts list them. Not paginated: a reader has a handful.",
+        "operationId": "list_interests",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Leave out inactive interests.",
+              "default": false,
+              "title": "Active Only"
+            },
+            "description": "Leave out inactive interests."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InterestOut"
+                  },
+                  "title": "Response List Interests"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "interests"
+        ],
+        "summary": "Add an interest",
+        "operationId": "add_interest",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewInterest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterestOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profiles/{slug}/interests/{interest_id}": {
+      "get": {
+        "tags": [
+          "interests"
+        ],
+        "summary": "Get an interest",
+        "operationId": "get_interest",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interest_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "title": "Interest Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterestOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "interests"
+        ],
+        "summary": "Change an interest or its notes",
+        "description": "Interests are not deleted; an inactive one keeps its history.",
+        "operationId": "change_interest",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "interest_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "title": "Interest Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterestChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterestOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
@@ -2361,378 +2848,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SourceOut"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/interests": {
-      "get": {
-        "tags": [
-          "interests"
-        ],
-        "summary": "List interests",
-        "description": "In the order they were added, as prompts list them. Not paginated: a reader has a handful.",
-        "operationId": "list_interests",
-        "security": [
-          {
-            "APIKeyCookie": []
-          },
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "active_only",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "description": "Leave out inactive interests.",
-              "default": false,
-              "title": "Active Only"
-            },
-            "description": "Leave out inactive interests."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/InterestOut"
-                  },
-                  "title": "Response List Interests"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "interests"
-        ],
-        "summary": "Add an interest",
-        "operationId": "add_interest",
-        "security": [
-          {
-            "APIKeyCookie": []
-          },
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewInterest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InterestOut"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/interests/{interest_id}": {
-      "get": {
-        "tags": [
-          "interests"
-        ],
-        "summary": "Get an interest",
-        "operationId": "get_interest",
-        "security": [
-          {
-            "APIKeyCookie": []
-          },
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "interest_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "title": "Interest Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InterestOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {},
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "interests"
-        ],
-        "summary": "Change an interest or its notes",
-        "description": "Interests are not deleted; an inactive one keeps its history.",
-        "operationId": "change_interest",
-        "security": [
-          {
-            "APIKeyCookie": []
-          },
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "interest_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "maximum": 9007199254740991,
-              "minimum": 1,
-              "title": "Interest Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InterestChange"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InterestOut"
                 }
               }
             }
@@ -3526,6 +3641,315 @@
         ]
       }
     },
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Who is asking, and their profiles",
+        "description": "A token sees only the profile it is bound to.",
+        "operationId": "get_me",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profiles": {
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Create a profile",
+        "operationId": "create_profile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profiles/{slug}": {
+      "patch": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Rename a profile",
+        "description": "Links and bookmarks with the old slug stop working.",
+        "operationId": "change_profile",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Delete a profile",
+        "description": "With its digests, opens, interests, deep dives, conversations and tokens.\n409 for the user's last profile.",
+        "operationId": "delete_profile",
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "description": "The profile's slug, e.g. `main`.",
+              "title": "Slug"
+            },
+            "description": "The profile's slug, e.g. `main`."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -3674,7 +4098,7 @@
           "articles"
         ],
         "summary": "Open an article",
-        "description": "Redirects to the article and records its first open; later opens change nothing.\n\nWorks with the signature from the article's `open_url` or with a session.\nWith `t`, a video opens at that second; the signature covers it.",
+        "description": "Redirects to the article and records its first open in the profile; later\nopens change nothing.\n\nWorks with the signature from the article's `open_url`, or with a session\nof the profile's user. With `t`, a video opens at that second; the\nsignature covers it, and the profile.",
         "operationId": "open_link",
         "security": [
           {
@@ -3694,6 +4118,26 @@
               "title": "Id"
             },
             "description": "Article ID."
+          },
+          {
+            "name": "p",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9007199254740991,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The profile the open is recorded in; the default one when left out.",
+              "title": "P"
+            },
+            "description": "The profile the open is recorded in; the default one when left out."
           },
           {
             "name": "t",
@@ -3799,7 +4243,7 @@
           "digests"
         ],
         "summary": "The digest as an Atom feed",
-        "description": "The last seven days with a digest, each article linking through `/open`.",
+        "description": "The last seven days with a digest of the token's profile, each article linking\nthrough `/open`.",
         "operationId": "get_feed",
         "parameters": [
           {
@@ -5423,6 +5867,32 @@
         ],
         "title": "KnownSource"
       },
+      "MeOut": {
+        "properties": {
+          "user": {
+            "type": "string",
+            "title": "User"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "profiles": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOut"
+            },
+            "type": "array",
+            "title": "Profiles",
+            "description": "In their order; the first is the default."
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "role",
+          "profiles"
+        ],
+        "title": "MeOut"
+      },
       "MessageRole": {
         "type": "string",
         "enum": [
@@ -5491,6 +5961,27 @@
           "until"
         ],
         "title": "NewPause"
+      },
+      "NewProfile": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug",
+          "name"
+        ],
+        "title": "NewProfile"
       },
       "NewSource": {
         "properties": {
@@ -5766,6 +6257,68 @@
         ],
         "title": "Problem",
         "type": "object"
+      },
+      "ProfileChange": {
+        "properties": {
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "title": "ProfileChange"
+      },
+      "ProfileOut": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "Digest language; null follows the instance's."
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "language"
+        ],
+        "title": "ProfileOut"
       },
       "RankingOut": {
         "properties": {
@@ -6530,6 +7083,14 @@
           "embeddings"
         ],
         "title": "StatusOut"
+      },
+      "UserRole": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "member"
+        ],
+        "title": "UserRole"
       }
     },
     "securitySchemes": {

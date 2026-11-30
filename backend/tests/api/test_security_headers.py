@@ -95,7 +95,9 @@ def test_the_app_is_served_under_its_policy(client: TestClient, path: str) -> No
     assert policy["script-src"] == ["'self'", sha256(THEME)]
 
 
-@pytest.mark.parametrize("path", ["/", "/healthz", "/api/v1/digests", "/api/v1/docs", "/nope.js"])
+@pytest.mark.parametrize(
+    "path", ["/", "/healthz", "/api/v1/profiles/main/digests", "/api/v1/docs", "/nope.js"]
+)
 def test_every_response_gets_the_common_headers(client: TestClient, path: str) -> None:
     headers = client.get(path).headers
 

@@ -16,7 +16,7 @@ from tests.factories import Factories
     ],
 )
 def test_nul_characters_are_a_validation_error(client: TestClient, body: dict[str, object]) -> None:
-    response = client.post("/api/v1/interests", json=body)
+    response = client.post("/api/v1/profiles/main/interests", json=body)
 
     assert response.status_code == 422
 
@@ -26,7 +26,7 @@ def test_nul_characters_elsewhere(client: TestClient, make: Factories) -> None:
 
     assert client.patch(f"/api/v1/sources/{source.id}", json={"name": "a\x00"}).status_code == 422
     assert client.post("/api/v1/sources", json={"url": "https://a\x00.example"}).status_code == 422
-    assert client.get("/api/v1/search", params={"q": "a\x00"}).status_code == 422
+    assert client.get("/api/v1/profiles/main/search", params={"q": "a\x00"}).status_code == 422
     assert (
         client.get("/api/v1/sources", params={"cursor": "WyJhXHUwMDAwIiwiMSJd"}).status_code == 400
     )

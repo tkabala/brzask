@@ -12,7 +12,8 @@ from pydantic import BaseModel, Field, StringConstraints
 from brzask import prompts
 from brzask.api import problems
 from brzask.api.auth import AuthConfig
-from brzask.api.deps import NO_NUL, CurrentProfile, DbSession, Id
+from brzask.api.deps import NO_NUL, DbSession, Id
+from brzask.api.profiles import CurrentProfile
 from brzask.config import get_settings
 from brzask.db.models import (
     ConversationMessage,
@@ -92,13 +93,15 @@ class ConversationSourceOut(BaseModel):
     )
 
     @classmethod
-    def of(cls, source: ConversationSource, config: AuthConfig) -> "ConversationSourceOut":
+    def of(
+        cls, source: ConversationSource, config: AuthConfig, profile_id: int
+    ) -> "ConversationSourceOut":
         return cls(
             n=source.n,
             url=source.url,
             title=source.title,
             origin=source.origin,
-            open_url=config.open_url(source.article_id) if source.article_id else None,
+            open_url=config.open_url(profile_id, source.article_id) if source.article_id else None,
         )
 
 
@@ -177,7 +180,7 @@ def get_conversation(
             id=article_id, title=article.digest_title or article.article.title
         ),
         messages=[ConversationMessageOut.of(m) for m in messages],
-        sources=[ConversationSourceOut.of(s, config) for s in sources],
+        sources=[ConversationSourceOut.of(s, config, profile.id) for s in sources],
         can_ask=reason is None,
         reason=reason,
         web_search=get_settings().web_search.provider is not None,
