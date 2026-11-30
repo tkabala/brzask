@@ -4,7 +4,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from brzask.db.models import Change, ChangeStatus, Profile, User, UserRole
@@ -162,6 +162,12 @@ def delete_profile(session: Session, user: User, slug: str, *, actor: str) -> No
         "profile.delete",
         profile,
         before={"slug": profile.slug, "name": profile.name},
+    )
+    # Its proposals cannot be applied anywhere else.
+    session.execute(
+        update(Change)
+        .where(Change.profile_id == profile.id, Change.status == ChangeStatus.PROPOSED)
+        .values(status=ChangeStatus.REJECTED, decided_at=func.now())
     )
     session.delete(profile)
     session.flush()

@@ -9,10 +9,11 @@ import { browserStorage } from '@/lib/offline-cache'
 
 const LAST_PROFILE = 'brzask-profile'
 
-/** The slug of the profile in the current path; `main` outside one (stories, tests). */
+/** The slug of the profile in the current path; outside one (the shared pages),
+ * the last one used on this device, else `main`. */
 export function useProfile(): string {
   const params: { profile?: string } = useParams({ strict: false })
-  return params.profile ?? 'main'
+  return params.profile ?? lastProfile() ?? 'main'
 }
 
 /** The generated client's path parameter for the current profile. */

@@ -348,3 +348,39 @@ describe('profiles', () => {
     expect(screen.queryByRole('link', { name: 'Status' })).toBeNull()
   })
 })
+
+describe('profiles remembered on this device', () => {
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('an old link opens the first profile even when another was used last', async () => {
+    localStorage.setItem('brzask-profile', 'fun')
+    const api = fakeApi({
+      'GET /api/v1/auth/session': () => json(loggedIn),
+      'GET /api/v1/me': () =>
+        json({
+          user: 'owner',
+          role: 'admin',
+          profiles: [
+            { slug: 'main', name: 'Main', language: null },
+            { slug: 'fun', name: 'Fun', language: null },
+          ],
+        }),
+    })
+    renderApp('/articles/271')
+
+    await waitFor(() => {
+      expect(api.sent('GET /api/v1/profiles/main/articles/271/brief')).toHaveLength(1)
+    })
+  })
+
+  it('the navigation of a shared page keeps the profile used last', async () => {
+    localStorage.setItem('brzask-profile', 'fun')
+    fakeApi({ 'GET /api/v1/auth/session': () => json(loggedIn) })
+    renderApp('/status')
+
+    const today = await screen.findByRole('link', { name: 'Today' })
+    expect(today).toHaveAttribute('href', '/p/fun')
+  })
+})

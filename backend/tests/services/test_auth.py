@@ -170,3 +170,13 @@ def test_failures_count_against_every_key_and_once_overall() -> None:
     assert throttle.retry_after("client-new", "user:owner") is not None
     assert throttle.retry_after("client-new", "user:alice") is None
     assert len(throttle._all) == FAILURES_PER_CLIENT
+
+
+def test_a_profiled_link_signature_never_opens_an_unprofiled_link() -> None:
+    from brzask.services.auth import link_signature, link_signature_matches
+
+    profiled = link_signature("k", 7, profile_id=5)
+
+    # "5:7" would otherwise also be article 5 at second 7.
+    assert not link_signature_matches("k", 5, profiled, 7)
+    assert not link_signature_matches("k", 7, link_signature("k", 5, 7), profile_id=5)

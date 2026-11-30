@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from brzask.clients.apprise_log import quiet_apprise
 from brzask.config.settings import NotificationSettings
-from brzask.db.models import DeepDiveStatus, Run, RunKind, RunStatus
+from brzask.db.models import DeepDiveStatus, Profile, Run, RunKind, RunStatus
 from brzask.log import get_logger
 from brzask.repositories import DeepDiveRepository, ProfileArticleRepository, RunRepository
 from brzask.services.digests import digest_for
@@ -114,11 +114,13 @@ def run_failed_message(
     return Message(f"brzask: {kind.value} run failed", "\n".join(lines))
 
 
-def deep_dive_ready_message(title: str, public_url: str | None, dive_id: int) -> Message | None:
-    """A finished deep dive, linked; None without a public URL to link to."""
+def deep_dive_ready_message(
+    title: str, public_url: str | None, dive_id: int, *, profile: str = "main"
+) -> Message | None:
+    """A finished deep dive, linked in its profile; None without a public URL to link to."""
     if not public_url:
         return None
-    return Message(f"Deep dive ready: {title}", f"{public_url}deep-dives/{dive_id}")
+    return Message(f"Deep dive ready: {title}", f"{public_url}p/{profile}/deep-dives/{dive_id}")
 
 
 def message_after_run(session: Session, run: Run, public_url: str | None) -> Message | None:
@@ -157,4 +159,6 @@ def _deep_dive_message(session: Session, run: Run, public_url: str | None) -> Me
         return None
     reader = ProfileArticleRepository(session, dive.profile_id).get(dive.article_id)
     title = (reader.digest_title if reader is not None else None) or dive.article.title
-    return deep_dive_ready_message(title, public_url, dive.id)
+    profile = session.get(Profile, dive.profile_id)
+    slug = profile.slug if profile is not None else "main"
+    return deep_dive_ready_message(title, public_url, dive.id, profile=slug)

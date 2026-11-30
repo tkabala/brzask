@@ -4,6 +4,6 @@ import { ToProfile } from '@/components/to-profile'
 
 export const Route = createFileRoute('/')({
   component: () => (
-    <ToProfile go={(profile) => <Navigate to="/p/$profile" params={{ profile }} replace />} />
+    <ToProfile last go={(profile) => <Navigate to="/p/$profile" params={{ profile }} replace />} />
   ),
 })

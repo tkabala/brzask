@@ -174,7 +174,7 @@ def test_ready_notification_links_to_the_dive(session: Session, make: Factories)
 
     assert message is not None
     assert message.title == "Deep dive ready: Proxmox 9"
-    assert f"https://brzask.example/deep-dives/{dive.id}" in message.body
+    assert f"https://brzask.example/p/main/deep-dives/{dive.id}" in message.body
     assert message_after_run(session, finished, None) is None
     assert deep_dive_ready_message("T", None, 1) is None
 

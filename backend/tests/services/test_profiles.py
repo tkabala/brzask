@@ -2,8 +2,17 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from brzask.db.models import ApiToken, Interest, Profile, ProfileArticle, TokenScope, UserRole
-from brzask.services import profiles, tokens, users
+from brzask.db.models import (
+    ApiToken,
+    Change,
+    ChangeStatus,
+    Interest,
+    Profile,
+    ProfileArticle,
+    TokenScope,
+    UserRole,
+)
+from brzask.services import interests, profiles, proposals, tokens, users
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 from brzask.services.profiles import default_profile
 from tests.factories import Factories
@@ -108,3 +117,19 @@ def test_deleting_a_profile_removes_its_reader_state_and_tokens(
     assert session.scalars(select(ProfileArticle.profile_id)).all() == [make.default_profile().id]
     assert session.scalars(select(Interest).where(Interest.topic == "Games")).all() == []
     assert session.scalars(select(ApiToken)).all() == []
+
+
+def test_deleting_a_profile_rejects_its_pending_proposals(
+    session: Session, make: Factories
+) -> None:
+    owner = make.owner()
+    fun = profiles.create_profile(session, owner, "fun", "Fun", actor="cli")
+    change = proposals.propose(
+        session, lambda: interests.add_interest(session, fun.id, "Games", actor="agent:x")
+    )
+    assert change is not None
+
+    profiles.delete_profile(session, owner, "fun", actor="cli")
+
+    session.expire_all()
+    assert session.get(Change, change.id).status is ChangeStatus.REJECTED  # type: ignore[union-attr]

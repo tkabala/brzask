@@ -11,6 +11,7 @@ from brzask.db.models import RunKind, RunStatus
 from brzask.services.notify import (
     AppriseNotifier,
     Message,
+    deep_dive_ready_message,
     digest_ready_message,
     message_after_run,
     notifier_from_settings,
@@ -194,3 +195,10 @@ def test_a_failed_target_is_logged_by_position_and_service(hook_url: str) -> Non
             "log_level": "warning",
         }
     ]
+
+
+def test_a_deep_dive_links_into_its_profile() -> None:
+    message = deep_dive_ready_message("T", "https://h/", 9, profile="work")
+
+    assert message is not None
+    assert message.body == "https://h/p/work/deep-dives/9"

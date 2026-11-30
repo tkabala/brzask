@@ -86,9 +86,10 @@ def link_signature(
     default profile.
     """
     value = str(article_id) if t is None else f"{article_id}:{t}"
-    if profile_id is not None:
-        value = f"{profile_id}:{value}"
-    return _sign(secret, "open", value)[:16]
+    if profile_id is None:
+        return _sign(secret, "open", value)[:16]
+    # A purpose of its own: "5:7" must not also read as article 5 at second 7.
+    return _sign(secret, "open-in-profile", f"{profile_id}:{value}")[:16]
 
 
 def link_signature_matches(
