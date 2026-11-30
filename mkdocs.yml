@@ -90,6 +90,7 @@ nav:
       - decisions/0026-deep-dives-follow-a-fixed-pipeline-and-cite-only-gathered-sources.md
       - decisions/0027-a-conversation-answers-from-stored-material-and-searching-is-the-readers-action.md
       - decisions/0028-the-profile-is-part-of-the-path.md
+      - decisions/0029-one-catalogue-and-one-fetch-personal-verdicts-per-profile.md
       - Template: decisions/0000-template.md
 
 validation:

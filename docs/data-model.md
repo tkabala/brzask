@@ -37,8 +37,12 @@ however many profiles read it. An article is visible in a profile once it has
 a row there, that is once it entered that profile's pool. Deleting a profile
 deletes its rows, interests, deep dives, conversations and tokens.
 
-The pipelines read and write the *default profile*: the first profile of the
-first admin.
+The digest fetches every working feed once per run, then builds each
+profile's digest from the feeds it subscribes to (see [Sources](#sources)).
+Each profile's counts, stage times and costs are kept in the run's
+`stats.profiles["<user>/<slug>"]`, with an `error` or `skipped` reason when
+that profile got no digest. Briefs are kept per language: a profile reads the
+briefs of its digest language (its own, else `DIGEST_LANGUAGE`).
 
 ## Articles
 
@@ -149,13 +153,24 @@ conversation.
 
 ## Sources
 
+`sources` is the catalogue, shared by every profile: a feed's URL, name, kind
+and fetch health. Its status is `active` or `dead` (the feed no longer works;
+the review marks it once, for everyone). What a profile does with a feed is a
+row of `subscriptions`:
+
 | Status | Meaning |
 |---|---|
-| `active` | Fetched every day |
+| `active` | Read every day |
 | `pending` | Proposed (by discovery, an opened link or an OPML import), waiting for a decision |
-| `rejected` | Declined; the row stays so the same URL is not proposed again |
-| `muted` | Switched off, by hand or by the source review |
-| `dead` | The feed no longer works |
+| `rejected` | Declined; the row stays so the same feed is not proposed to the profile again |
+| `muted` | Switched off, by hand or by the source review (from that profile's opens) |
+
+The API and the web app show a source as the profile sees it: `dead` when the
+feed is dead, otherwise the subscription's status. Enabling a dead feed's
+subscription fetches it again for every profile. A feed another profile reads
+is proposed from the catalogue without being judged again. `brzask
+subscriptions copy --from <user>/<slug> --to <user>/<slug>` gives a new
+profile the feeds another one reads.
 
 Two URLs are the same feed when they differ only in case that does not matter:
 the scheme and host, and the path on GitHub and Reddit, where owners,
@@ -171,7 +186,7 @@ releases count as the same item when their tags match without a leading `v`.
 
 `kind` is `release` for release-note feeds, which are judged on their content
 instead of being dropped as noise. `origin` (`manual`, `discovery`, `visited`,
-`opml`) and `origin_detail` record where a source came from, so it is possible
+`opml`) and `origin_detail`, kept on the subscription, record where a source came from, so it is possible
 to measure which ways of finding sources produce feeds you keep reading.
 Source names are unique ignoring case, so a name typed in any case finds
 exactly one source.

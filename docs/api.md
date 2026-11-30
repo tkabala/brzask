@@ -183,6 +183,11 @@ changes lives under `/api/v1/profiles/{slug}`; in short:
 | `GET /articles/{id}/conversation/markdown` | The answered questions as a Markdown file |
 | `GET /search?q=` | Articles closest in meaning to `q` |
 | `GET`, `POST /interests`, `GET`, `PATCH /interests/{id}` | Interests, their keywords and reader notes |
+| `GET /sources` | The profile's sources by name, with fetch health and what each published in the last 30 days; `?status=pending` lists the ones waiting for a decision |
+| `POST /sources` | Add a source from its feed or any page of the site; a feed another profile reads is subscribed to as it is |
+| `GET`, `PATCH /sources/{id}` | Read a source, or change its status or note (enabling a dead feed fetches it again for everyone); only an admin renames |
+| `GET /sources/opml` | The profile's sources as an OPML file, active ones unless `?status=` says otherwise |
+| `POST /sources/opml` | Import the feeds of an OPML file (`{"opml": "...", "active": false}`): each is checked, new ones become pending (or active), known ones are left alone; checking stops after 45 seconds and the rest come back as `unchecked` |
 
 The caller's own profiles, and what every profile shares (admins only), are
 directly under `/api/v1`:
@@ -191,11 +196,7 @@ directly under `/api/v1`:
 |---|---|
 | `GET /me` | The caller's user name, role and profiles (a token sees its own profile only) |
 | `POST /profiles`, `PATCH`, `DELETE /profiles/{slug}` | Create, rename and delete a profile; deleting the last one answers 409 |
-| `GET /sources` | Sources by name, with fetch health and what each published in the last 30 days; `?status=pending` lists the ones waiting for a decision |
-| `POST /sources` | Add a source from its feed or any page of the site |
-| `GET`, `PATCH /sources/{id}` | Read, rename, or change the status of a source |
-| `GET /sources/opml` | Sources as an OPML file, active ones unless `?status=` says otherwise |
-| `POST /sources/opml` | Import the feeds of an OPML file (`{"opml": "...", "active": false}`): each is checked, new ones become pending (or active), known ones are left alone; checking stops after 45 seconds and the rest come back as `unchecked` |
+| `GET /sources`, `PATCH /sources/{id}` | The catalogue of feeds every profile shares, with how many profiles read each; rename a feed, or mark it `dead` or `active` again |
 | `GET /changes`, `POST /changes/{id}/approve`, `POST /changes/{id}/reject` | Changes waiting for approval, and the decision on each |
 | `GET /runs`, `GET /runs/{id}` | Pipeline runs with their stats and timings |
 | `GET /status` | Counts, the pause and the last run of each pipeline |
