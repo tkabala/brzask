@@ -162,7 +162,9 @@ class SourceItem(BaseModel):
     origin_detail: str | None
     created_at: datetime
     health: SourceHealth
-    activity: SourceActivity = Field(description="Articles first seen in the last 30 days.")
+    activity: SourceActivity = Field(
+        description="Articles first seen in the last 30 days that entered this profile's pool."
+    )
     external: SourceExternal
 
     @classmethod

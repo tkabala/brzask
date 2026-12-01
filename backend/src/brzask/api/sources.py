@@ -43,7 +43,7 @@ class SourceHealth(BaseModel):
 
 
 class SourceActivity(BaseModel):
-    """Articles first seen in the last 30 days."""
+    """Articles first seen in the last 30 days that entered this profile's pool."""
 
     articles: int
     ranked: int = Field(description="Near the top of a day's ranking.")

@@ -45,8 +45,18 @@ each feed once.
 - The source review marks dead feeds once, in the catalogue; it mutes for low
   engagement per profile, from that profile's opens, with the probation
   counted from when the profile subscribed.
-- Enabling a subscription forgets the feed's past fetch failures, and enabling
-  a dead feed's subscription fetches it again for everyone.
+- A profile takes part in a run only when it has something to work with: the
+  digest needs at least one active interest and one active subscription to a
+  working feed, visited and discovery at least one active interest, and the
+  review at least one such subscription. A new profile gets no digest until
+  it has both.
+- Enabling a subscription forgets the feed's past fetch failures. An admin
+  enabling or subscribing to a dead feed fetches it again for everyone; a
+  member's subscription to it waits until an admin marks it working. Members
+  see in the catalogue the feeds some profile reads and their own, without
+  fetch errors or notes.
+- A run for one profile (`--profile`) leaves the validators of feeds that
+  other profiles read as they were, so their next run still gets the entries.
 - Change log entries about a subscription keep `entity_type = "source"` and
   carry the profile; entries about the catalogue carry none.
 

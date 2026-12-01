@@ -1564,7 +1564,7 @@ export type SessionOut = {
 /**
  * SourceActivity
  *
- * Articles first seen in the last 30 days.
+ * Articles first seen in the last 30 days that entered this profile's pool.
  */
 export type SourceActivity = {
     /**
