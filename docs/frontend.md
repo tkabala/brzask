@@ -41,7 +41,7 @@ list, since it belongs to the profile it was opened in).
 | `/archive`, `/archive/<day>` | Days with a digest, and any day's digest |
 | `/search?q=` | Search by meaning; the query stays in the address |
 | `/sources?show=` | The profile's sources: pending decisions, every source with its fetch health and 30-day counts, adding one from any page of a site |
-| `/sources?tab=catalogue&health=` | Every feed of the instance, read in how many profiles and what this one does with it; subscribing to one; admins also rename a feed or mark it dead or working for everyone |
+| `/sources?tab=catalogue&health=` | The feeds of the instance (for members: those some profile reads, and their own), read in how many profiles and what this one does with each; subscribing to one; admins also rename a feed or mark it dead or working for everyone |
 | `/interests` | Topics, keywords and reader notes; turning one off |
 | `/profiles` (not under a profile) | The reader's profiles: create one (its address follows the name until edited), rename it or change its address, delete it with a second click; the last one cannot be deleted |
 | `/changes` | Changes an agent proposed: approve or reject each; the navigation counts them |

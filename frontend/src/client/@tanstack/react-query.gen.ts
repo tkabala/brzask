@@ -654,7 +654,8 @@ export const listSourcesInfiniteOptions = (options: Options<ListSourcesData>) =>
  *
  * Looks up the feed of the page, then reads it from the next digest on.
  *
- * A feed another profile reads already is subscribed to as it is. 404 when
+ * A feed another profile reads already is subscribed to as it is; a dead
+ * one is fetched again only when an admin adds it. 404 when
  * the page has no RSS or Atom feed, 409 when it is already one of this
  * profile's sources (whatever its status: enable a muted or rejected one
  * instead).
@@ -738,8 +739,9 @@ export const getSourceOptions = (options: Options<GetSourceData>) => queryOption
  * Rename a source or change its status
  *
  * Sources are never deleted: a muted or rejected one keeps its history and
- * is not proposed again. Enabling a dead feed fetches it again, for every
- * profile. 403 when someone other than an admin renames.
+ * is not proposed again. An admin enabling a dead feed fetches it again, for
+ * every profile; a member's stays dead until an admin marks it working. 403
+ * when someone other than an admin renames.
  */
 export const changeSourceMutation = (options?: Partial<Options<ChangeSourceData>>): UseMutationOptions<ChangeSourceResponse, ChangeSourceError, Options<ChangeSourceData>> => {
     const mutationOptions: UseMutationOptions<ChangeSourceResponse, ChangeSourceError, Options<ChangeSourceData>> = {
@@ -760,7 +762,11 @@ export const listProfileCatalogueQueryKey = (options: Options<ListProfileCatalog
 /**
  * List the catalogue for this profile
  *
- * Every feed by name, with how many profiles read it and what this one does with it.
+ * Feeds by name, with how many profiles read them and what this one does with each.
+ *
+ * An admin sees every feed. A member sees the feeds some profile reads and
+ * their own profile's in any status, without fetch errors or notes: a feed
+ * only proposed to someone else tells what that reader opened.
  */
 export const listProfileCatalogueOptions = (options: Options<ListProfileCatalogueData>) => queryOptions<ListProfileCatalogueResponse, ListProfileCatalogueError, ListProfileCatalogueResponse, ReturnType<typeof listProfileCatalogueQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -780,7 +786,11 @@ export const listProfileCatalogueInfiniteQueryKey = (options: Options<ListProfil
 /**
  * List the catalogue for this profile
  *
- * Every feed by name, with how many profiles read it and what this one does with it.
+ * Feeds by name, with how many profiles read them and what this one does with each.
+ *
+ * An admin sees every feed. A member sees the feeds some profile reads and
+ * their own profile's in any status, without fetch errors or notes: a feed
+ * only proposed to someone else tells what that reader opened.
  */
 export const listProfileCatalogueInfiniteOptions = (options: Options<ListProfileCatalogueData>) => {
     const opts = infiniteQueryOptions<ListProfileCatalogueResponse, ListProfileCatalogueError, InfiniteData<ListProfileCatalogueResponse>, QueryKey<Options<ListProfileCatalogueData>>, string | null | Pick<QueryKey<Options<ListProfileCatalogueData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
@@ -811,8 +821,9 @@ export const listProfileCatalogueInfiniteOptions = (options: Options<ListProfile
  * Subscribe to a feed of the catalogue
  *
  * Read the feed from the next digest on, as if added by its URL: a dead feed
- * is fetched again. 409 when it is already one of this profile's sources,
- * whatever its status (enable a muted or rejected one instead).
+ * is fetched again when an admin subscribes, and stays dead for a member. 409
+ * when it is already one of this profile's sources, whatever its status
+ * (enable a muted or rejected one instead).
  */
 export const subscribeMutation = (options?: Partial<Options<SubscribeData>>): UseMutationOptions<SubscribeResponse, SubscribeError, Options<SubscribeData>> => {
     const mutationOptions: UseMutationOptions<SubscribeResponse, SubscribeError, Options<SubscribeData>> = {

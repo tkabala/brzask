@@ -184,12 +184,12 @@ changes lives under `/api/v1/profiles/{slug}`; in short:
 | `GET /search?q=` | Articles closest in meaning to `q` |
 | `GET`, `POST /interests`, `GET`, `PATCH /interests/{id}` | Interests, their keywords and reader notes |
 | `GET /sources` | The profile's sources by name, with fetch health and what each published in the last 30 days; `?status=pending` lists the ones waiting for a decision |
-| `POST /sources` | Add a source from its feed or any page of the site; a feed another profile reads is subscribed to as it is |
-| `GET`, `PATCH /sources/{id}` | Read a source, or change its status or note (enabling a dead feed fetches it again for everyone); only an admin renames |
+| `POST /sources` | Add a source from its feed or any page of the site; a feed another profile reads is subscribed to as it is (a dead one is fetched again only when an admin adds it) |
+| `GET`, `PATCH /sources/{id}` | Read a source, or change its status or note (an admin enabling a dead feed fetches it again for everyone; a member's stays dead until an admin marks it working); only an admin renames |
 | `GET /sources/opml` | The profile's sources as an OPML file, active ones unless `?status=` says otherwise |
 | `POST /sources/opml` | Import the feeds of an OPML file (`{"opml": "...", "active": false}`): each is checked, new ones become pending (or active), known ones are left alone; checking stops after 45 seconds and the rest come back as `unchecked` |
-| `GET /catalogue` | Every feed of the shared catalogue by name, with how many profiles read it and what this profile does with it (`subscription`, null when it does not read it) |
-| `POST /catalogue/{id}` | Subscribe to a feed of the catalogue, as if added by its URL; 409 when the profile has it already |
+| `GET /catalogue` | The shared catalogue by name, with how many profiles read each feed and what this profile does with it (`subscription`, null when it does not read it). Admins see every feed; members see the feeds some profile reads and their own in any status, without fetch errors or notes |
+| `POST /catalogue/{id}` | Subscribe to a feed of the catalogue, as if added by its URL (a dead feed comes back only for an admin); 404 for a feed the caller cannot see, 409 when the profile has it already |
 
 The caller's own profiles, and what every profile shares (admins only), are
 directly under `/api/v1`:

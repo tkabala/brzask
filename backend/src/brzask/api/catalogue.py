@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field
 
 from brzask.api import problems
-from brzask.api.auth import Actor
+from brzask.api.auth import Actor, IsAdmin
 from brzask.api.deps import NO_NUL, DbSession, Id
 from brzask.api.pagination import DEFAULT_LIMIT, CursorParam, Limit, Page, decode_cursor, page
 from brzask.api.profiles import CurrentProfile
@@ -17,6 +17,7 @@ from brzask.db.models import Source, SourceHealth, SourceKind, SubscriptionStatu
 from brzask.repositories import SourceRepository
 from brzask.repositories.subscriptions import SubscriptionRepository
 from brzask.services import sources
+from brzask.services.errors import NotFoundError
 from brzask.services.refs import as_id
 
 router = APIRouter(prefix="/sources", tags=["catalogue"])
@@ -84,10 +85,16 @@ HealthFilter = Annotated[list[SourceHealth] | None, Query(description="Only thes
 
 
 def _page(
-    session: DbSession, health: list[SourceHealth] | None, limit: int, cursor: str | None
+    session: DbSession,
+    health: list[SourceHealth] | None,
+    limit: int,
+    cursor: str | None,
+    read_or_in: int | None = None,
 ) -> tuple[list[Source], str | None, dict[int, int]]:
     repository = SourceRepository(session)
-    rows = repository.page(limit + 1, health or (), decode_cursor(cursor, _parse_key))
+    rows = repository.page(
+        limit + 1, health or (), decode_cursor(cursor, _parse_key), read_or_in=read_or_in
+    )
     items, next_cursor = page(rows, limit, lambda s: [s.name, str(s.id)])
     return items, next_cursor, repository.subscribers([s.id for s in items])
 
@@ -112,17 +119,27 @@ def list_catalogue(
 def list_profile_catalogue(
     session: DbSession,
     profile: CurrentProfile,
+    admin: IsAdmin,
     status: HealthFilter = None,
     limit: Limit = DEFAULT_LIMIT,
     cursor: CursorParam = None,
 ) -> Page[ProfileCatalogueSourceOut]:
-    """Every feed by name, with how many profiles read it and what this one does with it."""
-    items, next_cursor, counts = _page(session, status, limit, cursor)
+    """Feeds by name, with how many profiles read them and what this one does with each.
+
+    An admin sees every feed. A member sees the feeds some profile reads and
+    their own profile's in any status, without fetch errors or notes: a feed
+    only proposed to someone else tells what that reader opened.
+    """
+    items, next_cursor, counts = _page(
+        session, status, limit, cursor, read_or_in=None if admin else profile.id
+    )
     own = SubscriptionRepository(session, profile.id).statuses([s.id for s in items])
+    hidden = {} if admin else {"note": None, "fetch_error": None}
     return Page(
         items=[
             ProfileCatalogueSourceOut(
-                **_out(s, counts.get(s.id, 0)).model_dump(), subscription=own.get(s.id)
+                **(_out(s, counts.get(s.id, 0)).model_dump() | hidden),
+                subscription=own.get(s.id),
             )
             for s in items
         ],
@@ -137,13 +154,16 @@ def list_profile_catalogue(
     responses=problems.responses(HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
 def subscribe(
-    session: DbSession, profile: CurrentProfile, actor: Actor, source_id: Id
+    session: DbSession, profile: CurrentProfile, actor: Actor, admin: IsAdmin, source_id: Id
 ) -> SourceOut:
     """Read the feed from the next digest on, as if added by its URL: a dead feed
-    is fetched again. 409 when it is already one of this profile's sources,
-    whatever its status (enable a muted or rejected one instead)."""
+    is fetched again when an admin subscribes, and stays dead for a member. 409
+    when it is already one of this profile's sources, whatever its status
+    (enable a muted or rejected one instead)."""
     source = sources.get_source(session, source_id)
-    subscription = sources.add_source(session, profile.id, source.url, actor=actor)
+    if not admin and not SourceRepository(session).is_read_or_in(source.id, profile.id):
+        raise NotFoundError(f"no source {source_id}")  # as listed: not shown to a member
+    subscription = sources.add_source(session, profile.id, source.url, actor=actor, revive=admin)
     return subscription_out(session, subscription)
 
 

@@ -2470,7 +2470,7 @@
           "sources"
         ],
         "summary": "Add a source",
-        "description": "Looks up the feed of the page, then reads it from the next digest on.\n\nA feed another profile reads already is subscribed to as it is. 404 when\nthe page has no RSS or Atom feed, 409 when it is already one of this\nprofile's sources (whatever its status: enable a muted or rejected one\ninstead).",
+        "description": "Looks up the feed of the page, then reads it from the next digest on.\n\nA feed another profile reads already is subscribed to as it is; a dead\none is fetched again only when an admin adds it. 404 when\nthe page has no RSS or Atom feed, 409 when it is already one of this\nprofile's sources (whatever its status: enable a muted or rejected one\ninstead).",
         "operationId": "add_source",
         "security": [
           {
@@ -2850,7 +2850,7 @@
           "sources"
         ],
         "summary": "Rename a source or change its status",
-        "description": "Sources are never deleted: a muted or rejected one keeps its history and\nis not proposed again. Enabling a dead feed fetches it again, for every\nprofile. 403 when someone other than an admin renames.",
+        "description": "Sources are never deleted: a muted or rejected one keeps its history and\nis not proposed again. An admin enabling a dead feed fetches it again, for\nevery profile; a member's stays dead until an admin marks it working. 403\nwhen someone other than an admin renames.",
         "operationId": "change_source",
         "security": [
           {
@@ -2980,7 +2980,7 @@
           "catalogue"
         ],
         "summary": "List the catalogue for this profile",
-        "description": "Every feed by name, with how many profiles read it and what this one does with it.",
+        "description": "Feeds by name, with how many profiles read them and what this one does with each.\n\nAn admin sees every feed. A member sees the feeds some profile reads and\ntheir own profile's in any status, without fetch errors or notes: a feed\nonly proposed to someone else tells what that reader opened.",
         "operationId": "list_profile_catalogue",
         "security": [
           {
@@ -3120,7 +3120,7 @@
           "catalogue"
         ],
         "summary": "Subscribe to a feed of the catalogue",
-        "description": "Read the feed from the next digest on, as if added by its URL: a dead feed\nis fetched again. 409 when it is already one of this profile's sources,\nwhatever its status (enable a muted or rejected one instead).",
+        "description": "Read the feed from the next digest on, as if added by its URL: a dead feed\nis fetched again when an admin subscribes, and stays dead for a member. 409\nwhen it is already one of this profile's sources, whatever its status\n(enable a muted or rejected one instead).",
         "operationId": "subscribe",
         "security": [
           {

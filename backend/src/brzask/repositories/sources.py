@@ -4,7 +4,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, Subquery, func, select, tuple_, update
+from sqlalchemy import ColumnElement, Select, Subquery, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -87,14 +87,26 @@ class SourceRepository:
         limit: int,
         statuses: Collection[SourceHealth] = (),
         after: tuple[str, int] | None = None,
+        *,
+        read_or_in: int | None = None,
     ) -> Sequence[Source]:
-        """Up to `limit` catalogue sources by name, after the (name, id) key `after`."""
+        """Up to `limit` catalogue sources by name, after the (name, id) key `after`.
+
+        With `read_or_in` (a profile ID): only feeds some profile actively
+        reads, and those with any subscription of that profile.
+        """
         query = select(Source).order_by(Source.name, Source.id).limit(limit)
+        if read_or_in is not None:
+            query = query.where(Source.id.in_(_read_or_in(read_or_in)))
         if statuses:
             query = query.where(Source.status.in_(statuses))
         if after is not None:
             query = query.where(tuple_(Source.name, Source.id) > tuple_(*after))
         return self.session.scalars(query).all()
+
+    def is_read_or_in(self, source_id: int, profile_id: int) -> bool:
+        """Whether some profile actively reads the feed, or `profile_id` has it in any status."""
+        return source_id in self.session.scalars(_read_or_in(profile_id, source_id)).all()
 
     def fetched(self, profile_ids: Collection[int]) -> Sequence[Source]:
         """Working feeds with an active subscription in any of `profile_ids`, by name."""
@@ -293,3 +305,14 @@ def _article_counts(profile_id: int, *where: ColumnElement[bool]) -> Subquery:
         .group_by(Article.source_id)
         .subquery()
     )
+
+
+def _read_or_in(profile_id: int, source_id: int | None = None) -> Select[int]:
+    """IDs of feeds some profile actively reads, or that `profile_id` has in any status."""
+    query = select(Subscription.source_id).where(
+        or_(
+            Subscription.status == SubscriptionStatus.ACTIVE,
+            Subscription.profile_id == profile_id,
+        )
+    )
+    return query if source_id is None else query.where(Subscription.source_id == source_id)

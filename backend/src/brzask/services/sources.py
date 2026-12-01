@@ -100,6 +100,7 @@ def propose_source(
     origin_detail: str | None = None,
     note: str | None = None,
     name: str | None = None,
+    revive: bool = True,
 ) -> Subscription | None:
     """Subscribe a profile to a feed a pipeline found; None when it already has one.
 
@@ -107,7 +108,8 @@ def propose_source(
     one a person chose (in an imported file) and wins over the one the feed
     gives, but a number would read as an ID, so it is not used. A subscription
     counts whatever its status, so a feed rejected in a profile is never
-    proposed to it again. An active subscription to a dead feed revives it.
+    proposed to it again. An active subscription to a dead feed revives it,
+    unless `revive` is False (a member's: only admins bring a dead feed back).
     """
     subscriptions = SubscriptionRepository(session, profile_id)
     source = catalogue_source(
@@ -126,7 +128,7 @@ def propose_source(
     )
     if subscription is None:  # subscribed by another process since the check above
         return None
-    if status is SubscriptionStatus.ACTIVE and source.status is SourceHealth.DEAD:
+    if revive and status is SubscriptionStatus.ACTIVE and source.status is SourceHealth.DEAD:
         _revive(session, source)  # read from now on, as when a person enables it
     ChangeRepository(session).record(
         actor=actor,
@@ -276,8 +278,13 @@ def add_source(
     name: str | None = None,
     title: str | None = None,
     site_url: str | None = None,
+    revive: bool = True,
 ) -> Subscription:
     """Subscribe the profile to a feed by its URL; it is read from the next digest on.
+
+    A dead feed is fetched again for everyone, unless `revive` is False (a
+    member's subscription: only admins bring a dead feed back); it then stays
+    dead until an admin marks it working.
 
     A feed already in the catalogue keeps its name. A new one gets `name`, or
     the feed's `title`, or the host; release feeds are named after their
@@ -312,7 +319,7 @@ def add_source(
     )
     if subscription is None:
         raise ConflictError(f"{url} is already a source")
-    revived = source.status is SourceHealth.DEAD
+    revived = revive and source.status is SourceHealth.DEAD
     if revived:
         _revive(session, source)
     ChangeRepository(session).record(
@@ -469,13 +476,16 @@ def change_status(
     *,
     actor: str,
     reason: str | None = None,
+    revive: bool = True,
 ) -> bool:
     """Set a subscription's status and record the change. False when nothing changed.
 
-    Enabling a subscription to a dead feed revives the feed in the catalogue.
+    Enabling a subscription to a dead feed revives the feed in the catalogue,
+    unless `revive` is False (a member's: only admins bring a dead feed back).
     """
     source = subscription.source
-    revive = status is SubscriptionStatus.ACTIVE and source.status is SourceHealth.DEAD
+    dead = source.status is SourceHealth.DEAD
+    revive = revive and status is SubscriptionStatus.ACTIVE and dead
     before = subscription.status
     if before is status and not revive:
         return False
@@ -487,7 +497,7 @@ def change_status(
     if revive:
         _revive(session, source)
         after["revived"] = True  # the dead feed is fetched again, for every profile
-    elif status is SubscriptionStatus.ACTIVE:
+    elif status is SubscriptionStatus.ACTIVE and not dead:
         # Enabling forgets past failures, so the feed gets the full grace period
         # again before the review can mark it dead.
         SourceRepository(session).reset_fetch_health(source)

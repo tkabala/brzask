@@ -410,7 +410,8 @@ export const listSources = <ThrowOnError extends boolean = false>(options: Optio
  *
  * Looks up the feed of the page, then reads it from the next digest on.
  *
- * A feed another profile reads already is subscribed to as it is. 404 when
+ * A feed another profile reads already is subscribed to as it is; a dead
+ * one is fetched again only when an admin adds it. 404 when
  * the page has no RSS or Atom feed, 409 when it is already one of this
  * profile's sources (whatever its status: enable a muted or rejected one
  * instead).
@@ -484,8 +485,9 @@ export const getSource = <ThrowOnError extends boolean = false>(options: Options
  * Rename a source or change its status
  *
  * Sources are never deleted: a muted or rejected one keeps its history and
- * is not proposed again. Enabling a dead feed fetches it again, for every
- * profile. 403 when someone other than an admin renames.
+ * is not proposed again. An admin enabling a dead feed fetches it again, for
+ * every profile; a member's stays dead until an admin marks it working. 403
+ * when someone other than an admin renames.
  */
 export const changeSource = <ThrowOnError extends boolean = false>(options: Options<ChangeSourceData, ThrowOnError>): RequestResult<ChangeSourceResponses, ChangeSourceErrors, ThrowOnError> => (options.client ?? client).patch<ChangeSourceResponses, ChangeSourceErrors, ThrowOnError>({
     security: [{
@@ -504,7 +506,11 @@ export const changeSource = <ThrowOnError extends boolean = false>(options: Opti
 /**
  * List the catalogue for this profile
  *
- * Every feed by name, with how many profiles read it and what this one does with it.
+ * Feeds by name, with how many profiles read them and what this one does with each.
+ *
+ * An admin sees every feed. A member sees the feeds some profile reads and
+ * their own profile's in any status, without fetch errors or notes: a feed
+ * only proposed to someone else tells what that reader opened.
  */
 export const listProfileCatalogue = <ThrowOnError extends boolean = false>(options: Options<ListProfileCatalogueData, ThrowOnError>): RequestResult<ListProfileCatalogueResponses, ListProfileCatalogueErrors, ThrowOnError> => (options.client ?? client).get<ListProfileCatalogueResponses, ListProfileCatalogueErrors, ThrowOnError>({
     security: [{
@@ -520,8 +526,9 @@ export const listProfileCatalogue = <ThrowOnError extends boolean = false>(optio
  * Subscribe to a feed of the catalogue
  *
  * Read the feed from the next digest on, as if added by its URL: a dead feed
- * is fetched again. 409 when it is already one of this profile's sources,
- * whatever its status (enable a muted or rejected one instead).
+ * is fetched again when an admin subscribes, and stays dead for a member. 409
+ * when it is already one of this profile's sources, whatever its status
+ * (enable a muted or rejected one instead).
  */
 export const subscribe = <ThrowOnError extends boolean = false>(options: Options<SubscribeData, ThrowOnError>): RequestResult<SubscribeResponses, SubscribeErrors, ThrowOnError> => (options.client ?? client).post<SubscribeResponses, SubscribeErrors, ThrowOnError>({
     security: [{

@@ -257,6 +257,15 @@ def get_actor(request: Request) -> str:
 Actor = Annotated[str, Depends(get_actor)]
 
 
+def is_admin(request: Request) -> bool:
+    identity: Identity = request.state.identity
+    return identity.role is UserRole.ADMIN
+
+
+# Whether the caller is an admin: only admins bring a dead feed back for everyone.
+IsAdmin = Annotated[bool, Depends(is_admin)]
+
+
 # --- Routes ------------------------------------------------------------------------
 
 router = APIRouter(prefix="/auth", tags=["auth"])

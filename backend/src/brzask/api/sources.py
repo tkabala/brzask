@@ -5,11 +5,11 @@ from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, Query, Response, status
 from pydantic import BaseModel, Field
 
 from brzask.api import problems
-from brzask.api.auth import Actor, Identity
+from brzask.api.auth import Actor, IsAdmin
 from brzask.api.deps import NO_NUL, Clients, DbSession, Id, Sessions
 from brzask.api.pagination import DEFAULT_LIMIT, CursorParam, Limit, Page, decode_cursor, page
 from brzask.api.problems import ProblemError
@@ -21,7 +21,6 @@ from brzask.db.models import (
     SourceStatus,
     Subscription,
     SubscriptionStatus,
-    UserRole,
 )
 from brzask.repositories.sources import SourceStats
 from brzask.services import opml, sources
@@ -275,6 +274,7 @@ def import_sources(
     clients: Clients,
     profile: CurrentProfile,
     actor: Actor,
+    admin: IsAdmin,
     upload: OpmlImport,
 ) -> OpmlReport:
     """Every feed is checked first, its site's page when the feed URL fails.
@@ -292,6 +292,7 @@ def import_sources(
             profile_id=profile.id,
             actor=actor,
             active=upload.active,
+            revive=admin,
             deadline=time.monotonic() + IMPORT_BUDGET_SECONDS,
         )
     return OpmlReport(
@@ -320,11 +321,17 @@ def get_source(session: DbSession, profile: CurrentProfile, source_id: Id) -> So
     responses=problems.responses(HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
 )
 def add_source(
-    sessions: Sessions, clients: Clients, profile: CurrentProfile, actor: Actor, new: NewSource
+    sessions: Sessions,
+    clients: Clients,
+    profile: CurrentProfile,
+    actor: Actor,
+    admin: IsAdmin,
+    new: NewSource,
 ) -> SourceOut:
     """Looks up the feed of the page, then reads it from the next digest on.
 
-    A feed another profile reads already is subscribed to as it is. 404 when
+    A feed another profile reads already is subscribed to as it is; a dead
+    one is fetched again only when an admin adds it. 404 when
     the page has no RSS or Atom feed, 409 when it is already one of this
     profile's sources (whatever its status: enable a muted or rejected one
     instead).
@@ -344,6 +351,7 @@ def add_source(
             name=new.name,
             title=found.title,
             site_url=found.site_url,
+            revive=admin,
         )
         return subscription_out(session, subscription)
 
@@ -356,20 +364,20 @@ def add_source(
     ),
 )
 def change_source(
-    request: Request,
     session: DbSession,
     profile: CurrentProfile,
     actor: Actor,
+    admin: IsAdmin,
     source_id: Id,
     change: SourceChange,
 ) -> SourceOut:
     """Sources are never deleted: a muted or rejected one keeps its history and
-    is not proposed again. Enabling a dead feed fetches it again, for every
-    profile. 403 when someone other than an admin renames."""
+    is not proposed again. An admin enabling a dead feed fetches it again, for
+    every profile; a member's stays dead until an admin marks it working. 403
+    when someone other than an admin renames."""
     subscription = sources.get_subscription(session, profile.id, source_id)
     if change.name is not None:
-        identity: Identity = request.state.identity
-        if identity.role is not UserRole.ADMIN:
+        if not admin:
             raise ProblemError(HTTPStatus.FORBIDDEN, "Only an admin renames a shared source.")
         sources.rename_source(session, subscription.source, change.name, actor=actor)
     if change.status is not None:
@@ -379,5 +387,6 @@ def change_source(
             SubscriptionStatus(change.status.value),
             actor=actor,
             reason=change.reason,
+            revive=admin,
         )
     return subscription_out(session, subscription)

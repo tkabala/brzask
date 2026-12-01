@@ -6,7 +6,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from brzask.config.settings import AuthSettings
-from brzask.db.models import Change, SourceHealth, SourceStatus, Subscription, UserRole
+from brzask.db.models import (
+    Change,
+    SourceHealth,
+    SourceStatus,
+    Subscription,
+    SubscriptionStatus,
+    User,
+    UserRole,
+)
 from brzask.services.auth import hash_password
 from tests.factories import Factories
 
@@ -78,6 +86,49 @@ class TestMember:
     def auth_settings(self, password_auth: AuthSettings) -> AuthSettings:
         return password_auth
 
+    @staticmethod
+    def log_in(client: TestClient, make: Factories) -> tuple[User, dict[str, str]]:
+        member = make.user("ann", role=UserRole.MEMBER, password_hash=hash_password("secret"))
+        login = client.post("/api/v1/auth/login", json={"username": "ann", "password": "secret"})
+        return member, {"X-CSRF-Token": login.json()["csrf_token"]}
+
+    def test_a_member_sees_only_read_feeds_and_their_own(
+        self, client: TestClient, make: Factories
+    ) -> None:
+        make.source("Read", fetch_error="HTTP 503")
+        proposed = make.source("Proposed to the owner", status=SourceStatus.PENDING)
+        make.source("Muted by the owner", status=SourceStatus.MUTED)
+        dead = make.source("Dead", status=SourceStatus.DEAD, note="gone for a year")
+        member, headers = self.log_in(client, make)
+        mine = make.source(
+            "Declined by ann", status=SourceStatus.REJECTED, profile=make.default_profile_of(member)
+        )
+
+        items = client.get(CATALOGUE).json()["items"]
+
+        assert [(i["name"], i["subscription"]) for i in items] == [
+            ("Dead", None),
+            ("Declined by ann", "rejected"),
+            ("Read", None),
+        ]
+        assert {(i["note"], i["fetch_error"]) for i in items} == {(None, None)}
+        refused = client.post(f"{CATALOGUE}/{proposed.id}", headers=headers)
+        assert refused.status_code == 404
+        assert {dead.id, mine.id} <= {i["id"] for i in items}
+
+    def test_a_members_subscription_leaves_a_dead_feed_dead(
+        self, client: TestClient, make: Factories, session: Session
+    ) -> None:
+        dead = make.source("Dead", status=SourceStatus.DEAD)
+        _, headers = self.log_in(client, make)
+
+        response = client.post(f"{CATALOGUE}/{dead.id}", headers=headers)
+
+        assert response.status_code == 201
+        assert response.json()["status"] == "dead"
+        session.refresh(dead)
+        assert dead.status is SourceHealth.DEAD
+
     def test_a_member_reads_the_catalogue_and_subscribes(
         self, client: TestClient, make: Factories, session: Session
     ) -> None:
@@ -98,3 +149,19 @@ class TestMember:
         assert [s.source_id for s in mine] == [source.id]
         # The admin catalogue stays the admins'.
         assert client.get("/api/v1/sources").status_code == 403
+
+    def test_a_member_enabling_a_dead_feed_leaves_it_dead(
+        self, client: TestClient, make: Factories, session: Session
+    ) -> None:
+        member, headers = self.log_in(client, make)
+        dead = make.source("Dead", status=SourceStatus.DEAD, subscribe=False)
+        make.subscription(make.default_profile_of(member), dead, SubscriptionStatus.MUTED)
+
+        response = client.patch(
+            f"/api/v1/profiles/main/sources/{dead.id}", json={"status": "active"}, headers=headers
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "dead"
+        session.refresh(dead)
+        assert dead.status is SourceHealth.DEAD

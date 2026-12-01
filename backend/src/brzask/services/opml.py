@@ -163,6 +163,7 @@ def import_outlines(
     profile_id: int,
     actor: str,
     active: bool = False,
+    revive: bool = True,
     deadline: float | None = None,
     workers: int = WORKERS,
     clock: Callable[[], float] = time.monotonic,
@@ -173,6 +174,7 @@ def import_outlines(
     proposed again and importing the same file twice adds nothing. Lookups run
     `workers` at a time; those not finished by `deadline` (a `clock` reading)
     are reported as unchecked and the file can simply be imported again.
+    `revive` False leaves dead feeds dead (a member's import).
     """
     report = ImportReport()
     with sessions.begin() as session:
@@ -207,6 +209,7 @@ def import_outlines(
                 origin_detail=outline.folder,
                 note=None if active else "In an imported OPML file.",
                 name=outline.title,
+                revive=revive,
             )
             if subscription is not None:
                 source = subscription.source
