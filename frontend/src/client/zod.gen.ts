@@ -716,6 +716,18 @@ export const zStatusOut = z.object({
 });
 
 /**
+ * SubscriptionStatus
+ *
+ * What one profile does with a feed of the catalogue.
+ */
+export const zSubscriptionStatus = z.enum([
+    'active',
+    'pending',
+    'rejected',
+    'muted'
+]);
+
+/**
  * UserRole
  */
 export const zUserRole = z.enum(['admin', 'member']);
@@ -798,6 +810,32 @@ export const zCatalogueSourceOut = z.object({
  */
 export const zPageCatalogueSourceOut = z.object({
     items: z.array(zCatalogueSourceOut),
+    next_cursor: z.string().nullable()
+});
+
+/**
+ * ProfileCatalogueSourceOut
+ */
+export const zProfileCatalogueSourceOut = z.object({
+    id: z.int(),
+    name: z.string(),
+    url: z.string(),
+    site_url: z.string().nullable(),
+    kind: zSourceKind,
+    status: zBrzaskDbModelsSourceHealth,
+    note: z.string().nullable(),
+    subscribers: z.int(),
+    fetched_at: z.iso.datetime().nullable(),
+    fetch_error: z.string().nullable(),
+    created_at: z.iso.datetime(),
+    subscription: zSubscriptionStatus.nullable()
+});
+
+/**
+ * Page[ProfileCatalogueSourceOut]
+ */
+export const zPageProfileCatalogueSourceOut = z.object({
+    items: z.array(zProfileCatalogueSourceOut),
     next_cursor: z.string().nullable()
 });
 
@@ -1130,6 +1168,31 @@ export const zChangeSourcePath = z.object({
  * Successful Response
  */
 export const zChangeSourceResponse = zSourceOut;
+
+export const zListProfileCataloguePath = z.object({
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
+export const zListProfileCatalogueQuery = z.object({
+    status: z.array(zSourceHealthInput).nullish(),
+    limit: z.int().gte(1).lte(200).optional().default(50),
+    cursor: z.string().nullish()
+});
+
+/**
+ * Successful Response
+ */
+export const zListProfileCatalogueResponse = zPageProfileCatalogueSourceOut;
+
+export const zSubscribePath = z.object({
+    source_id: z.int().gte(1).lte(9007199254740991),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+});
+
+/**
+ * Successful Response
+ */
+export const zSubscribeResponse = zSourceOut;
 
 export const zListCatalogueQuery = z.object({
     status: z.array(zSourceHealthInput).nullish(),

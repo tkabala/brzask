@@ -71,6 +71,15 @@ class SubscriptionRepository:
             query = query.where(tuple_(Source.name, Source.id) > tuple_(*after))
         return self.session.scalars(query).all()
 
+    def statuses(self, source_ids: Collection[int]) -> dict[int, SubscriptionStatus]:
+        """The profile's own status for each of `source_ids` it has a subscription to."""
+        if not source_ids:
+            return {}
+        query = select(Subscription.source_id, Subscription.status).where(
+            Subscription.profile_id == self.profile_id, Subscription.source_id.in_(source_ids)
+        )
+        return {source_id: status for source_id, status in self.session.execute(query)}
+
     def count_by_status(self) -> dict[SourceStatus, int]:
         """Subscriptions per status as the profile sees them (a dead feed counts as dead)."""
         dead = Source.status == SourceHealth.DEAD

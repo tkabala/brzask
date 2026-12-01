@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addInterest, addSource, approveChange, askQuestion, changeCatalogueSource, changeInterest, changeProfile, changeSource, conversationMarkdown, createProfile, deletePause, deleteProfile, diveMarkdown, exportSources, getArticle, getArticleRanking, getBrief, getConversation, getDigest, getDive, getFeed, getInterest, getMe, getPause, getRun, getSessionState, getSource, getTodayDigest, healthz, importSources, listArticleDives, listCatalogue, listChanges, listDigests, listDives, listInterests, listRuns, listSources, login, logout, openLink, type Options, readDive, readStatus, readyz, recordBriefOpen, rejectChange, retryAnswer, retryDive, search, searchAnswer, setPause, startDive } from '../sdk.gen';
-import type { AddInterestData, AddInterestError, AddInterestResponse, AddSourceData, AddSourceError, AddSourceResponse, ApproveChangeData, ApproveChangeError, ApproveChangeResponse, AskQuestionData, AskQuestionError, AskQuestionResponse, ChangeCatalogueSourceData, ChangeCatalogueSourceError, ChangeCatalogueSourceResponse, ChangeInterestData, ChangeInterestError, ChangeInterestResponse, ChangeProfileData, ChangeProfileError, ChangeProfileResponse, ChangeSourceData, ChangeSourceError, ChangeSourceResponse, ConversationMarkdownData, ConversationMarkdownError, ConversationMarkdownResponse, CreateProfileData, CreateProfileError, CreateProfileResponse, DeletePauseData, DeletePauseResponse, DeleteProfileData, DeleteProfileError, DeleteProfileResponse, DiveMarkdownData, DiveMarkdownError, DiveMarkdownResponse, ExportSourcesData, ExportSourcesError, GetArticleData, GetArticleError, GetArticleRankingData, GetArticleRankingError, GetArticleRankingResponse, GetArticleResponse, GetBriefData, GetBriefError, GetBriefResponse, GetConversationData, GetConversationError, GetConversationResponse, GetDigestData, GetDigestError, GetDigestResponse, GetDiveData, GetDiveError, GetDiveResponse, GetFeedData, GetFeedError, GetInterestData, GetInterestError, GetInterestResponse, GetMeData, GetMeResponse, GetPauseData, GetPauseResponse, GetRunData, GetRunError, GetRunResponse, GetSessionStateData, GetSessionStateResponse, GetSourceData, GetSourceError, GetSourceResponse, GetTodayDigestData, GetTodayDigestError, GetTodayDigestResponse, HealthzData, HealthzResponse, ImportSourcesData, ImportSourcesError, ImportSourcesResponse, ListArticleDivesData, ListArticleDivesError, ListArticleDivesResponse, ListCatalogueData, ListCatalogueError, ListCatalogueResponse, ListChangesData, ListChangesError, ListChangesResponse, ListDigestsData, ListDigestsError, ListDigestsResponse, ListDivesData, ListDivesError, ListDivesResponse, ListInterestsData, ListInterestsError, ListInterestsResponse, ListRunsData, ListRunsError, ListRunsResponse, ListSourcesData, ListSourcesError, ListSourcesResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, OpenLinkData, OpenLinkError, ReadDiveData, ReadDiveError, ReadDiveResponse, ReadStatusData, ReadStatusResponse, ReadyzData, ReadyzResponse, RecordBriefOpenData, RecordBriefOpenError, RecordBriefOpenResponse, RejectChangeData, RejectChangeError, RejectChangeResponse, RetryAnswerData, RetryAnswerError, RetryAnswerResponse, RetryDiveData, RetryDiveError, RetryDiveResponse, SearchAnswerData, SearchAnswerError, SearchAnswerResponse, SearchData, SearchError, SearchResponse, SetPauseData, SetPauseError, SetPauseResponse, StartDiveData, StartDiveError, StartDiveResponse } from '../types.gen';
+import { addInterest, addSource, approveChange, askQuestion, changeCatalogueSource, changeInterest, changeProfile, changeSource, conversationMarkdown, createProfile, deletePause, deleteProfile, diveMarkdown, exportSources, getArticle, getArticleRanking, getBrief, getConversation, getDigest, getDive, getFeed, getInterest, getMe, getPause, getRun, getSessionState, getSource, getTodayDigest, healthz, importSources, listArticleDives, listCatalogue, listChanges, listDigests, listDives, listInterests, listProfileCatalogue, listRuns, listSources, login, logout, openLink, type Options, readDive, readStatus, readyz, recordBriefOpen, rejectChange, retryAnswer, retryDive, search, searchAnswer, setPause, startDive, subscribe } from '../sdk.gen';
+import type { AddInterestData, AddInterestError, AddInterestResponse, AddSourceData, AddSourceError, AddSourceResponse, ApproveChangeData, ApproveChangeError, ApproveChangeResponse, AskQuestionData, AskQuestionError, AskQuestionResponse, ChangeCatalogueSourceData, ChangeCatalogueSourceError, ChangeCatalogueSourceResponse, ChangeInterestData, ChangeInterestError, ChangeInterestResponse, ChangeProfileData, ChangeProfileError, ChangeProfileResponse, ChangeSourceData, ChangeSourceError, ChangeSourceResponse, ConversationMarkdownData, ConversationMarkdownError, ConversationMarkdownResponse, CreateProfileData, CreateProfileError, CreateProfileResponse, DeletePauseData, DeletePauseResponse, DeleteProfileData, DeleteProfileError, DeleteProfileResponse, DiveMarkdownData, DiveMarkdownError, DiveMarkdownResponse, ExportSourcesData, ExportSourcesError, GetArticleData, GetArticleError, GetArticleRankingData, GetArticleRankingError, GetArticleRankingResponse, GetArticleResponse, GetBriefData, GetBriefError, GetBriefResponse, GetConversationData, GetConversationError, GetConversationResponse, GetDigestData, GetDigestError, GetDigestResponse, GetDiveData, GetDiveError, GetDiveResponse, GetFeedData, GetFeedError, GetInterestData, GetInterestError, GetInterestResponse, GetMeData, GetMeResponse, GetPauseData, GetPauseResponse, GetRunData, GetRunError, GetRunResponse, GetSessionStateData, GetSessionStateResponse, GetSourceData, GetSourceError, GetSourceResponse, GetTodayDigestData, GetTodayDigestError, GetTodayDigestResponse, HealthzData, HealthzResponse, ImportSourcesData, ImportSourcesError, ImportSourcesResponse, ListArticleDivesData, ListArticleDivesError, ListArticleDivesResponse, ListCatalogueData, ListCatalogueError, ListCatalogueResponse, ListChangesData, ListChangesError, ListChangesResponse, ListDigestsData, ListDigestsError, ListDigestsResponse, ListDivesData, ListDivesError, ListDivesResponse, ListInterestsData, ListInterestsError, ListInterestsResponse, ListProfileCatalogueData, ListProfileCatalogueError, ListProfileCatalogueResponse, ListRunsData, ListRunsError, ListRunsResponse, ListSourcesData, ListSourcesError, ListSourcesResponse, LoginData, LoginError, LoginResponse, LogoutData, LogoutResponse, OpenLinkData, OpenLinkError, ReadDiveData, ReadDiveError, ReadDiveResponse, ReadStatusData, ReadStatusResponse, ReadyzData, ReadyzResponse, RecordBriefOpenData, RecordBriefOpenError, RecordBriefOpenResponse, RejectChangeData, RejectChangeError, RejectChangeResponse, RetryAnswerData, RetryAnswerError, RetryAnswerResponse, RetryDiveData, RetryDiveError, RetryDiveResponse, SearchAnswerData, SearchAnswerError, SearchAnswerResponse, SearchData, SearchError, SearchResponse, SetPauseData, SetPauseError, SetPauseResponse, StartDiveData, StartDiveError, StartDiveResponse, SubscribeData, SubscribeError, SubscribeResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -745,6 +745,79 @@ export const changeSourceMutation = (options?: Partial<Options<ChangeSourceData>
     const mutationOptions: UseMutationOptions<ChangeSourceResponse, ChangeSourceError, Options<ChangeSourceData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await changeSource({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listProfileCatalogueQueryKey = (options: Options<ListProfileCatalogueData>) => createQueryKey('listProfileCatalogue', options);
+
+/**
+ * List the catalogue for this profile
+ *
+ * Every feed by name, with how many profiles read it and what this one does with it.
+ */
+export const listProfileCatalogueOptions = (options: Options<ListProfileCatalogueData>) => queryOptions<ListProfileCatalogueResponse, ListProfileCatalogueError, ListProfileCatalogueResponse, ReturnType<typeof listProfileCatalogueQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listProfileCatalogue({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listProfileCatalogueQueryKey(options)
+});
+
+export const listProfileCatalogueInfiniteQueryKey = (options: Options<ListProfileCatalogueData>): QueryKey<Options<ListProfileCatalogueData>> => createQueryKey('listProfileCatalogue', options, true);
+
+/**
+ * List the catalogue for this profile
+ *
+ * Every feed by name, with how many profiles read it and what this one does with it.
+ */
+export const listProfileCatalogueInfiniteOptions = (options: Options<ListProfileCatalogueData>) => {
+    const opts = infiniteQueryOptions<ListProfileCatalogueResponse, ListProfileCatalogueError, InfiniteData<ListProfileCatalogueResponse>, QueryKey<Options<ListProfileCatalogueData>>, string | null | Pick<QueryKey<Options<ListProfileCatalogueData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<ListProfileCatalogueData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    cursor: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await listProfileCatalogue({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: listProfileCatalogueInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * Subscribe to a feed of the catalogue
+ *
+ * Read the feed from the next digest on, as if added by its URL: a dead feed
+ * is fetched again. 409 when it is already one of this profile's sources,
+ * whatever its status (enable a muted or rejected one instead).
+ */
+export const subscribeMutation = (options?: Partial<Options<SubscribeData>>): UseMutationOptions<SubscribeResponse, SubscribeError, Options<SubscribeData>> => {
+    const mutationOptions: UseMutationOptions<SubscribeResponse, SubscribeError, Options<SubscribeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await subscribe({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

@@ -1170,6 +1170,22 @@ export type PageDigestDayOut = {
 };
 
 /**
+ * Page[ProfileCatalogueSourceOut]
+ */
+export type PageProfileCatalogueSourceOut = {
+    /**
+     * Items
+     */
+    items: Array<ProfileCatalogueSourceOut>;
+    /**
+     * Next Cursor
+     *
+     * Pass as `cursor` for the next page; null on the last page.
+     */
+    next_cursor: string | null;
+};
+
+/**
  * Page[RunOut]
  */
 export type PageRunOut = {
@@ -1251,6 +1267,63 @@ export type Problem = {
      * Invalid fields (status 422).
      */
     errors?: Array<FieldError> | null;
+};
+
+/**
+ * ProfileCatalogueSourceOut
+ */
+export type ProfileCatalogueSourceOut = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Url
+     *
+     * Feed URL.
+     */
+    url: string;
+    /**
+     * Site Url
+     */
+    site_url: string | null;
+    kind: SourceKind;
+    /**
+     * dead when the feed no longer works.
+     */
+    status: BrzaskDbModelsSourceHealth;
+    /**
+     * Note
+     *
+     * Why it was marked dead.
+     */
+    note: string | null;
+    /**
+     * Subscribers
+     *
+     * Profiles reading it.
+     */
+    subscribers: number;
+    /**
+     * Fetched At
+     */
+    fetched_at: string | null;
+    /**
+     * Fetch Error
+     */
+    fetch_error: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * What this profile does with the feed; null when it does not read it.
+     */
+    subscription: SubscriptionStatus | null;
 };
 
 /**
@@ -1672,6 +1745,13 @@ export type StatusOut = {
         [key: string]: number;
     };
 };
+
+/**
+ * SubscriptionStatus
+ *
+ * What one profile does with a feed of the catalogue.
+ */
+export type SubscriptionStatus = 'active' | 'pending' | 'rejected' | 'muted';
 
 /**
  * UserRole
@@ -3174,6 +3254,117 @@ export type ChangeSourceResponses = {
 };
 
 export type ChangeSourceResponse = ChangeSourceResponses[keyof ChangeSourceResponses];
+
+export type ListProfileCatalogueData = {
+    body?: never;
+    path: {
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
+    query?: {
+        /**
+         * Status
+         *
+         * Only these.
+         */
+        status?: Array<SourceHealthInput> | null;
+        /**
+         * Limit
+         *
+         * Items per page.
+         */
+        limit?: number;
+        /**
+         * Cursor
+         *
+         * `next_cursor` of the previous page; leave out for the first page.
+         */
+        cursor?: string | null;
+    };
+    url: '/api/v1/profiles/{slug}/catalogue';
+};
+
+export type ListProfileCatalogueErrors = {
+    /**
+     * Bad Request
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type ListProfileCatalogueError = ListProfileCatalogueErrors[keyof ListProfileCatalogueErrors];
+
+export type ListProfileCatalogueResponses = {
+    /**
+     * Successful Response
+     */
+    200: PageProfileCatalogueSourceOut;
+};
+
+export type ListProfileCatalogueResponse = ListProfileCatalogueResponses[keyof ListProfileCatalogueResponses];
+
+export type SubscribeData = {
+    body?: never;
+    path: {
+        /**
+         * Source Id
+         */
+        source_id: number;
+        /**
+         * Slug
+         *
+         * The profile's slug, e.g. `main`.
+         */
+        slug: string;
+    };
+    query?: never;
+    url: '/api/v1/profiles/{slug}/catalogue/{source_id}';
+};
+
+export type SubscribeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Not Found
+     */
+    404: unknown;
+    /**
+     * Conflict
+     */
+    409: unknown;
+    /**
+     * Unprocessable Content
+     */
+    422: Problem;
+};
+
+export type SubscribeError = SubscribeErrors[keyof SubscribeErrors];
+
+export type SubscribeResponses = {
+    /**
+     * Successful Response
+     */
+    201: SourceOut;
+};
+
+export type SubscribeResponse = SubscribeResponses[keyof SubscribeResponses];
 
 export type ListCatalogueData = {
     body?: never;

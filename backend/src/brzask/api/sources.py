@@ -155,7 +155,7 @@ def _key(subscription: Subscription) -> list[str]:
     return [subscription.source.name, str(subscription.source_id)]
 
 
-def _out(session: DbSession, subscription: Subscription) -> SourceOut:
+def subscription_out(session: DbSession, subscription: Subscription) -> SourceOut:
     stats = sources.recent_stats(
         session, subscription.profile_id, datetime.now(UTC), [subscription.source_id]
     )
@@ -310,7 +310,7 @@ def import_sources(
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
 def get_source(session: DbSession, profile: CurrentProfile, source_id: Id) -> SourceOut:
-    return _out(session, sources.get_subscription(session, profile.id, source_id))
+    return subscription_out(session, sources.get_subscription(session, profile.id, source_id))
 
 
 @router.post(
@@ -345,7 +345,7 @@ def add_source(
             title=found.title,
             site_url=found.site_url,
         )
-        return _out(session, subscription)
+        return subscription_out(session, subscription)
 
 
 @router.patch(
@@ -380,4 +380,4 @@ def change_source(
             actor=actor,
             reason=change.reason,
         )
-    return _out(session, subscription)
+    return subscription_out(session, subscription)

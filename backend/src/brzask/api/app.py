@@ -181,6 +181,7 @@ def create_app(
     )
     for module in (digests, articles, deep_dives, conversations, search, interests, sources):
         profile_api.include_router(module.router)
+    profile_api.include_router(catalogue.profile_router)
     # Shared by every profile: the catalogue of feeds, the pipelines and their history.
     admin_api = APIRouter(
         prefix=API_PREFIX,

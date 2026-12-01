@@ -133,6 +133,8 @@ def test_another_profiles_rows_are_404_in_my_own_profile(
         route
         for route in profile_routes(app, "main", alices)
         if any("{" + name + "}" in route[2] for name in alices)
+        # The catalogue's feeds are shared: any profile may subscribe to one.
+        and not route[2].startswith("/catalogue/")
     ]
     assert len(with_ids) > 15
 

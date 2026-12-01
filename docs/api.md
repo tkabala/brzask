@@ -188,6 +188,8 @@ changes lives under `/api/v1/profiles/{slug}`; in short:
 | `GET`, `PATCH /sources/{id}` | Read a source, or change its status or note (enabling a dead feed fetches it again for everyone); only an admin renames |
 | `GET /sources/opml` | The profile's sources as an OPML file, active ones unless `?status=` says otherwise |
 | `POST /sources/opml` | Import the feeds of an OPML file (`{"opml": "...", "active": false}`): each is checked, new ones become pending (or active), known ones are left alone; checking stops after 45 seconds and the rest come back as `unchecked` |
+| `GET /catalogue` | Every feed of the shared catalogue by name, with how many profiles read it and what this profile does with it (`subscription`, null when it does not read it) |
+| `POST /catalogue/{id}` | Subscribe to a feed of the catalogue, as if added by its URL; 409 when the profile has it already |
 
 The caller's own profiles, and what every profile shares (admins only), are
 directly under `/api/v1`:

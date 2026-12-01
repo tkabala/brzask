@@ -4,19 +4,24 @@ from datetime import datetime
 from http import HTTPStatus
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field
 
 from brzask.api import problems
 from brzask.api.auth import Actor
 from brzask.api.deps import NO_NUL, DbSession, Id
 from brzask.api.pagination import DEFAULT_LIMIT, CursorParam, Limit, Page, decode_cursor, page
-from brzask.db.models import Source, SourceHealth, SourceKind
+from brzask.api.profiles import CurrentProfile
+from brzask.api.sources import SourceOut, subscription_out
+from brzask.db.models import Source, SourceHealth, SourceKind, SubscriptionStatus
 from brzask.repositories import SourceRepository
+from brzask.repositories.subscriptions import SubscriptionRepository
 from brzask.services import sources
 from brzask.services.refs import as_id
 
 router = APIRouter(prefix="/sources", tags=["catalogue"])
+# The same catalogue as one profile sees it; for every user, not only admins.
+profile_router = APIRouter(prefix="/catalogue", tags=["catalogue"])
 
 
 class CatalogueSourceOut(BaseModel):
@@ -31,6 +36,12 @@ class CatalogueSourceOut(BaseModel):
     fetched_at: datetime | None
     fetch_error: str | None
     created_at: datetime
+
+
+class ProfileCatalogueSourceOut(CatalogueSourceOut):
+    subscription: SubscriptionStatus | None = Field(
+        description="What this profile does with the feed; null when it does not read it."
+    )
 
 
 class CatalogueChange(BaseModel):
@@ -69,19 +80,71 @@ def _parse_key(values: list[str]) -> tuple[str, int]:
     return name, parsed
 
 
+HealthFilter = Annotated[list[SourceHealth] | None, Query(description="Only these.")]
+
+
+def _page(
+    session: DbSession, health: list[SourceHealth] | None, limit: int, cursor: str | None
+) -> tuple[list[Source], str | None, dict[int, int]]:
+    repository = SourceRepository(session)
+    rows = repository.page(limit + 1, health or (), decode_cursor(cursor, _parse_key))
+    items, next_cursor = page(rows, limit, lambda s: [s.name, str(s.id)])
+    return items, next_cursor, repository.subscribers([s.id for s in items])
+
+
 @router.get("", summary="List the catalogue", responses=problems.responses(HTTPStatus.BAD_REQUEST))
 def list_catalogue(
     session: DbSession,
-    status: Annotated[list[SourceHealth] | None, Query(description="Only these.")] = None,
+    status: HealthFilter = None,
     limit: Limit = DEFAULT_LIMIT,
     cursor: CursorParam = None,
 ) -> Page[CatalogueSourceOut]:
     """Every feed by name, with how many profiles read it."""
-    repository = SourceRepository(session)
-    rows = repository.page(limit + 1, status or (), decode_cursor(cursor, _parse_key))
-    items, next_cursor = page(rows, limit, lambda s: [s.name, str(s.id)])
-    counts = repository.subscribers([s.id for s in items])
+    items, next_cursor, counts = _page(session, status, limit, cursor)
     return Page(items=[_out(s, counts.get(s.id, 0)) for s in items], next_cursor=next_cursor)
+
+
+@profile_router.get(
+    "",
+    summary="List the catalogue for this profile",
+    responses=problems.responses(HTTPStatus.BAD_REQUEST),
+)
+def list_profile_catalogue(
+    session: DbSession,
+    profile: CurrentProfile,
+    status: HealthFilter = None,
+    limit: Limit = DEFAULT_LIMIT,
+    cursor: CursorParam = None,
+) -> Page[ProfileCatalogueSourceOut]:
+    """Every feed by name, with how many profiles read it and what this one does with it."""
+    items, next_cursor, counts = _page(session, status, limit, cursor)
+    own = SubscriptionRepository(session, profile.id).statuses([s.id for s in items])
+    return Page(
+        items=[
+            ProfileCatalogueSourceOut(
+                **_out(s, counts.get(s.id, 0)).model_dump(), subscription=own.get(s.id)
+            )
+            for s in items
+        ],
+        next_cursor=next_cursor,
+    )
+
+
+@profile_router.post(
+    "/{source_id:int}",
+    summary="Subscribe to a feed of the catalogue",
+    status_code=status.HTTP_201_CREATED,
+    responses=problems.responses(HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT),
+)
+def subscribe(
+    session: DbSession, profile: CurrentProfile, actor: Actor, source_id: Id
+) -> SourceOut:
+    """Read the feed from the next digest on, as if added by its URL: a dead feed
+    is fetched again. 409 when it is already one of this profile's sources,
+    whatever its status (enable a muted or rejected one instead)."""
+    source = sources.get_source(session, source_id)
+    subscription = sources.add_source(session, profile.id, source.url, actor=actor)
+    return subscription_out(session, subscription)
 
 
 @router.patch(

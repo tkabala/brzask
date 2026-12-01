@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddInterestData, AddInterestErrors, AddInterestResponses, AddSourceData, AddSourceErrors, AddSourceResponses, ApproveChangeData, ApproveChangeErrors, ApproveChangeResponses, AskQuestionData, AskQuestionErrors, AskQuestionResponses, ChangeCatalogueSourceData, ChangeCatalogueSourceErrors, ChangeCatalogueSourceResponses, ChangeInterestData, ChangeInterestErrors, ChangeInterestResponses, ChangeProfileData, ChangeProfileErrors, ChangeProfileResponses, ChangeSourceData, ChangeSourceErrors, ChangeSourceResponses, ConversationMarkdownData, ConversationMarkdownErrors, ConversationMarkdownResponses, CreateProfileData, CreateProfileErrors, CreateProfileResponses, DeletePauseData, DeletePauseErrors, DeletePauseResponses, DeleteProfileData, DeleteProfileErrors, DeleteProfileResponses, DiveMarkdownData, DiveMarkdownErrors, DiveMarkdownResponses, ExportSourcesData, ExportSourcesErrors, ExportSourcesResponses, GetArticleData, GetArticleErrors, GetArticleRankingData, GetArticleRankingErrors, GetArticleRankingResponses, GetArticleResponses, GetBriefData, GetBriefErrors, GetBriefResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetDigestData, GetDigestErrors, GetDigestResponses, GetDiveData, GetDiveErrors, GetDiveResponses, GetFeedData, GetFeedErrors, GetFeedResponses, GetInterestData, GetInterestErrors, GetInterestResponses, GetMeData, GetMeErrors, GetMeResponses, GetPauseData, GetPauseErrors, GetPauseResponses, GetRunData, GetRunErrors, GetRunResponses, GetSessionStateData, GetSessionStateResponses, GetSourceData, GetSourceErrors, GetSourceResponses, GetTodayDigestData, GetTodayDigestErrors, GetTodayDigestResponses, HealthzData, HealthzResponses, ImportSourcesData, ImportSourcesErrors, ImportSourcesResponses, ListArticleDivesData, ListArticleDivesErrors, ListArticleDivesResponses, ListCatalogueData, ListCatalogueErrors, ListCatalogueResponses, ListChangesData, ListChangesErrors, ListChangesResponses, ListDigestsData, ListDigestsErrors, ListDigestsResponses, ListDivesData, ListDivesErrors, ListDivesResponses, ListInterestsData, ListInterestsErrors, ListInterestsResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListSourcesData, ListSourcesErrors, ListSourcesResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, OpenLinkData, OpenLinkErrors, ReadDiveData, ReadDiveErrors, ReadDiveResponses, ReadStatusData, ReadStatusErrors, ReadStatusResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RecordBriefOpenData, RecordBriefOpenErrors, RecordBriefOpenResponses, RejectChangeData, RejectChangeErrors, RejectChangeResponses, RetryAnswerData, RetryAnswerErrors, RetryAnswerResponses, RetryDiveData, RetryDiveErrors, RetryDiveResponses, SearchAnswerData, SearchAnswerErrors, SearchAnswerResponses, SearchData, SearchErrors, SearchResponses, SetPauseData, SetPauseErrors, SetPauseResponses, StartDiveData, StartDiveErrors, StartDiveResponses } from './types.gen';
+import type { AddInterestData, AddInterestErrors, AddInterestResponses, AddSourceData, AddSourceErrors, AddSourceResponses, ApproveChangeData, ApproveChangeErrors, ApproveChangeResponses, AskQuestionData, AskQuestionErrors, AskQuestionResponses, ChangeCatalogueSourceData, ChangeCatalogueSourceErrors, ChangeCatalogueSourceResponses, ChangeInterestData, ChangeInterestErrors, ChangeInterestResponses, ChangeProfileData, ChangeProfileErrors, ChangeProfileResponses, ChangeSourceData, ChangeSourceErrors, ChangeSourceResponses, ConversationMarkdownData, ConversationMarkdownErrors, ConversationMarkdownResponses, CreateProfileData, CreateProfileErrors, CreateProfileResponses, DeletePauseData, DeletePauseErrors, DeletePauseResponses, DeleteProfileData, DeleteProfileErrors, DeleteProfileResponses, DiveMarkdownData, DiveMarkdownErrors, DiveMarkdownResponses, ExportSourcesData, ExportSourcesErrors, ExportSourcesResponses, GetArticleData, GetArticleErrors, GetArticleRankingData, GetArticleRankingErrors, GetArticleRankingResponses, GetArticleResponses, GetBriefData, GetBriefErrors, GetBriefResponses, GetConversationData, GetConversationErrors, GetConversationResponses, GetDigestData, GetDigestErrors, GetDigestResponses, GetDiveData, GetDiveErrors, GetDiveResponses, GetFeedData, GetFeedErrors, GetFeedResponses, GetInterestData, GetInterestErrors, GetInterestResponses, GetMeData, GetMeErrors, GetMeResponses, GetPauseData, GetPauseErrors, GetPauseResponses, GetRunData, GetRunErrors, GetRunResponses, GetSessionStateData, GetSessionStateResponses, GetSourceData, GetSourceErrors, GetSourceResponses, GetTodayDigestData, GetTodayDigestErrors, GetTodayDigestResponses, HealthzData, HealthzResponses, ImportSourcesData, ImportSourcesErrors, ImportSourcesResponses, ListArticleDivesData, ListArticleDivesErrors, ListArticleDivesResponses, ListCatalogueData, ListCatalogueErrors, ListCatalogueResponses, ListChangesData, ListChangesErrors, ListChangesResponses, ListDigestsData, ListDigestsErrors, ListDigestsResponses, ListDivesData, ListDivesErrors, ListDivesResponses, ListInterestsData, ListInterestsErrors, ListInterestsResponses, ListProfileCatalogueData, ListProfileCatalogueErrors, ListProfileCatalogueResponses, ListRunsData, ListRunsErrors, ListRunsResponses, ListSourcesData, ListSourcesErrors, ListSourcesResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutErrors, LogoutResponses, OpenLinkData, OpenLinkErrors, ReadDiveData, ReadDiveErrors, ReadDiveResponses, ReadStatusData, ReadStatusErrors, ReadStatusResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RecordBriefOpenData, RecordBriefOpenErrors, RecordBriefOpenResponses, RejectChangeData, RejectChangeErrors, RejectChangeResponses, RetryAnswerData, RetryAnswerErrors, RetryAnswerResponses, RetryDiveData, RetryDiveErrors, RetryDiveResponses, SearchAnswerData, SearchAnswerErrors, SearchAnswerResponses, SearchData, SearchErrors, SearchResponses, SetPauseData, SetPauseErrors, SetPauseResponses, StartDiveData, StartDiveErrors, StartDiveResponses, SubscribeData, SubscribeErrors, SubscribeResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -499,6 +499,38 @@ export const changeSource = <ThrowOnError extends boolean = false>(options: Opti
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * List the catalogue for this profile
+ *
+ * Every feed by name, with how many profiles read it and what this one does with it.
+ */
+export const listProfileCatalogue = <ThrowOnError extends boolean = false>(options: Options<ListProfileCatalogueData, ThrowOnError>): RequestResult<ListProfileCatalogueResponses, ListProfileCatalogueErrors, ThrowOnError> => (options.client ?? client).get<ListProfileCatalogueResponses, ListProfileCatalogueErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/{slug}/catalogue',
+    ...options
+});
+
+/**
+ * Subscribe to a feed of the catalogue
+ *
+ * Read the feed from the next digest on, as if added by its URL: a dead feed
+ * is fetched again. 409 when it is already one of this profile's sources,
+ * whatever its status (enable a muted or rejected one instead).
+ */
+export const subscribe = <ThrowOnError extends boolean = false>(options: Options<SubscribeData, ThrowOnError>): RequestResult<SubscribeResponses, SubscribeErrors, ThrowOnError> => (options.client ?? client).post<SubscribeResponses, SubscribeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'brzask_session',
+            type: 'apiKey'
+        }, { scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/{slug}/catalogue/{source_id}',
+    ...options
 });
 
 /**
