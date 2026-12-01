@@ -212,8 +212,8 @@ class SourceRepository:
         self.session.flush()
 
     def records(self, profile_id: int) -> list[SourceRecord]:
-        """Every subscription of the profile with its source's articles, and the profile's
-        shown and opened counts, over all time."""
+        """Every subscription of the profile with the counts of its source's articles
+        that entered the profile's pool, shown and opened, over all time."""
         counts = _article_counts(profile_id)
         query = (
             select(
@@ -244,8 +244,8 @@ class SourceRepository:
     def stats(
         self, since: datetime, source_ids: Collection[int] | None = None, *, profile_id: int
     ) -> dict[int, SourceStats]:
-        """Counts per source for articles first seen at or after `since`; ranked, shown
-        and opened as `profile_id` saw them.
+        """Counts per source for articles first seen at or after `since` that entered
+        `profile_id`'s pool; ranked, shown and opened as that profile saw them.
 
         Grouped by `source_id`, so renaming a source keeps its history. Every
         source (or every one of `source_ids`) is present, with zeros when it
@@ -271,12 +271,16 @@ class SourceRepository:
 
 
 def _article_counts(profile_id: int, *where: ColumnElement[bool]) -> Subquery:
-    """Per source: articles, and ranked, shown and engaged with in `profile_id`, of the
-    articles matching `where`."""
+    """Per source, of the articles matching `where` that entered `profile_id`'s pool:
+    how many, and how many were ranked, shown and engaged with there.
+
+    Articles are shared, so a feed's articles stored for another profile's pool
+    are left out: they say nothing about what this profile does with the feed.
+    """
     return (
         select(
             Article.source_id,
-            func.count().label("articles"),
+            func.count(ProfileArticle.article_id).label("articles"),
             func.count(ProfileArticle.rank).label("ranked"),
             func.count().filter(ProfileArticle.state == ArticleState.SHOWN).label("shown"),
             func.count(ProfileArticle.engaged_at).label("opened"),  # the original or the brief

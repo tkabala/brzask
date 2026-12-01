@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
-from brzask.db.models import ChangeStatus, Source, SourceHealth, SourceStatus
+from brzask.db.models import ChangeStatus, Source, SourceHealth, SourceStatus, SubscriptionStatus
 from brzask.repositories import ChangeRepository, SourceRepository
 from brzask.repositories.sources import SourceStats
 from brzask.services.profiles import default_profile
@@ -236,3 +236,24 @@ def test_enabling_a_dead_source_gives_it_a_fresh_start(
     assert revived.failed_at is None
     assert (revived.fetch_failures, revived.fetch_error) == (0, None)
     assert evaluate(revived, None, NOW).decision is Decision.QUIET
+
+
+def test_articles_another_profile_stored_do_not_mute_a_subscription(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    owner = default_profile(session)
+    reader = make.profile(slug="second")
+    feed = old_source(make, name="Shared")
+    make.subscription(reader, feed).created_at = NOW - 25 * DAY
+    session.flush()
+    # Ten articles in the owner's pools, most from before the second profile subscribed;
+    # none ever reached the second profile.
+    for days in range(10):
+        make.article(feed, first_seen_at=NOW - (29 - days) * DAY, profile=owner, opened_at=NOW)
+
+    run = context(sessions)
+    review_sources(run)
+
+    session.expire_all()
+    assert subscription_of(session, feed, reader).status is SubscriptionStatus.ACTIVE
+    assert run.stats["profiles"]["owner/second"]["decisions"]["quiet"] == 1
