@@ -107,7 +107,7 @@ def propose_source(
     one a person chose (in an imported file) and wins over the one the feed
     gives, but a number would read as an ID, so it is not used. A subscription
     counts whatever its status, so a feed rejected in a profile is never
-    proposed to it again.
+    proposed to it again. An active subscription to a dead feed revives it.
     """
     subscriptions = SubscriptionRepository(session, profile_id)
     source = catalogue_source(
@@ -126,6 +126,8 @@ def propose_source(
     )
     if subscription is None:  # subscribed by another process since the check above
         return None
+    if status is SubscriptionStatus.ACTIVE and source.status is SourceHealth.DEAD:
+        _revive(session, source)  # read from now on, as when a person enables it
     ChangeRepository(session).record(
         actor=actor,
         action=_PROPOSAL_ACTIONS.get(status, f"source.{status.value}"),

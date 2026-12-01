@@ -677,3 +677,42 @@ def test_a_refused_address_resolves_to_no_feed() -> None:
             )
 
     assert discovery._resolve(Refusing({}), "http://10.0.0.5/feed") is None
+
+
+def test_only_a_working_feed_another_profile_reads_skips_the_judge(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    search, finder = setup(make)
+    anna = make.default_profile_of(make.user("anna"))
+    read = make.source(url="https://read.example/feed", profile=anna)
+    unread = make.source(
+        url="https://unread.example/feed", profile=anna, status=SourceStatus.REJECTED
+    )
+    for n in range(5):  # the unread feed's own items are no copy of it
+        make.article(unread, link=f"https://unread.example/{n}", first_seen_at=NOW - n * DAY)
+    dead = make.source(url="https://dead.example/feed", profile=anna, status=SourceStatus.DEAD)
+    rust = search.results["Rust"]
+    assert isinstance(rust, list)
+    rust += [result(f"https://{name}.example/", name) for name in ("read", "unread", "dead")]
+    finder.feeds["https://read.example/"] = feed("https://read.example/feed")
+    finder.feeds["https://unread.example/"] = feed(
+        "https://unread.example/feed",
+        items=linked(*(f"https://unread.example/{n}" for n in range(5))),
+    )
+    finder.feeds["https://dead.example/"] = feed("https://dead.example/feed")
+    judge = FakeJudge(
+        SCORES
+        | {"https://unread.example/feed": (2.5, 2.0), "https://dead.example/feed": (2.5, 2.0)}
+    )
+    run = context(sessions)
+
+    discover_sources(run, search, finder, judge)
+
+    session.expire_all()
+    assert run.stats["from_catalogue"] == ["https://read.example/feed"]
+    assert subscription_of(session, read).status is SubscriptionStatus.PENDING
+    judged = [state["feed"]["url"] for state in judge.states]
+    assert {"https://unread.example/feed", "https://dead.example/feed"} <= set(judged)
+    assert subscription_of(session, unread).view_status is SourceStatus.ACTIVE
+    # Judged worth reading: the dead feed is fetched again.
+    assert subscription_of(session, dead).view_status is SourceStatus.ACTIVE

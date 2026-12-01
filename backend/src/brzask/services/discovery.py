@@ -39,7 +39,7 @@ from brzask.clients.web_search import WebSearch, WebSearchError, build_web_searc
 from brzask.concurrency import ContextThreadPoolExecutor
 from brzask.config import get_settings
 from brzask.config.settings import BudgetSettings
-from brzask.db.models import RunKind, SourceOrigin, SubscriptionStatus
+from brzask.db.models import RunKind, SourceHealth, SourceOrigin, SubscriptionStatus
 from brzask.log import get_logger
 from brzask.repositories import ArticleRepository, SourceRepository, SubscriptionRepository
 from brzask.services.budget import check_budget
@@ -332,7 +332,15 @@ def discover_sources(
         mine = [sub.source for sub in SubscriptionRepository(session, profile_id).find()]
         known_urls = {feed_key(source.url) for source in mine}
         known_sites = known_hosts([s.url for s in mine] + [s.site_url for s in mine])
-        in_catalogue = {feed_key(source.url) for source in catalogue}
+        read = SourceRepository(session).subscribers([source.id for source in catalogue])
+        in_catalogue = {
+            feed_key(source.url)
+            for source in catalogue
+            if source.id in read and source.status is SourceHealth.ACTIVE
+        }
+        # A feed of the catalogue nobody reads is judged like a new one, not as a copy
+        # of itself.
+        catalogue_ids = {feed_key(source.url): source.id for source in catalogue}
         names = {source.id: source.name for source in catalogue}
         known = known_items(ArticleRepository(session).links_by_source(now - KNOWN_ITEMS_WINDOW))
     if not interests:
@@ -367,13 +375,16 @@ def discover_sources(
         if feed is not None and feed_key(feed.url) not in feed_urls:
             feed_urls.add(feed_key(feed.url))
             candidate = to_candidate(proposal, feed, now)
-            # Another profile reads it: judged by its readers already, so only proposed.
+            # Another profile reads a working feed: judged by its readers already, so
+            # only proposed.
             group = from_catalogue if feed_key(feed.url) in in_catalogue else candidates
             group.append(candidate)
     active: list[Candidate] = []
     copies: list[Verdict] = []
     for candidate in (c for c in candidates if c.recent_count != 0):
-        source_id = duplicate_of(candidate, known)
+        itself = catalogue_ids.get(feed_key(candidate.feed.url))
+        others = known if itself is None else {k: v for k, v in known.items() if k != itself}
+        source_id = duplicate_of(candidate, others)
         if source_id is None:
             active.append(candidate)
             continue
