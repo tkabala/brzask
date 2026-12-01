@@ -12,6 +12,9 @@ import type {
 } from '@tanstack/react-query-persist-client'
 
 export const CACHE_KEY = 'brzask-cache'
+// The profile `/` opens (src/lib/profile.ts); forgotten with the saved copy, so
+// the next reader on a shared device does not learn the previous one's.
+export const LAST_PROFILE_KEY = 'brzask-profile'
 // A week covers a trip offline; the copy is today's digest of the day it was saved.
 export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -121,7 +124,8 @@ export function persistOptions(
   }
 }
 
-/** Removes the saved copy and today's digest from memory, so neither outlives the session. */
+/** Removes the saved copy, the remembered profile and today's digest from memory,
+ * so none of them outlives the session. */
 export function forgetSaved(
   queryClient: QueryClient,
   storage: Storage | undefined = browserStorage(),
@@ -129,6 +133,7 @@ export function forgetSaved(
   queryClient.removeQueries({ predicate: isToday })
   try {
     storage?.removeItem(CACHE_KEY)
+    storage?.removeItem(LAST_PROFILE_KEY)
   } catch {
     // Nothing saved where nothing can be stored.
   }

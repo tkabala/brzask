@@ -13,14 +13,19 @@ import type {
   DeepDiveOut,
   DeepDiveRef,
   ArticleOut,
+  CatalogueChange,
   InterestChange,
   InterestOut,
   NewInterest,
   NewPause,
+  NewProfile,
   NewSource,
   OpmlImport,
   OpmlReport,
   Problem,
+  ProfileCatalogueSourceOut,
+  ProfileChange,
+  ProfileOut,
   SessionOut,
   SourceChange,
   SourceOut,
@@ -60,6 +65,9 @@ function fresh() {
     digest: demo.digest,
     days: demo.days,
     sources: [...demo.pendingSources, ...demo.sources],
+    // Read by another reader's profile only, so the catalogue offers them.
+    otherFeeds: demo.otherReadersFeeds,
+    profiles: demo.profiles,
     interests: demo.interests,
     runs: demo.runs,
     status: demo.status,
@@ -100,6 +108,28 @@ function page(items: readonly unknown[], url: URL) {
   })
 }
 
+/** A feed as the catalogue lists it for the demo profile. */
+function catalogueFeed(
+  source: SourceOut,
+  subscription: ProfileCatalogueSourceOut['subscription'],
+  subscribers: number,
+): ProfileCatalogueSourceOut {
+  return {
+    id: source.id,
+    name: source.name,
+    url: source.url,
+    site_url: source.site_url,
+    kind: source.kind,
+    status: source.status === 'dead' ? 'dead' : 'active',
+    note: source.status === 'dead' ? source.note : null,
+    subscribers: source.status === 'pending' ? 0 : subscribers,
+    fetched_at: source.health.fetched_at,
+    fetch_error: source.health.fetch_error,
+    created_at: source.created_at,
+    subscription,
+  }
+}
+
 function allArticles(): ArticleOut[] {
   return db.articles
 }
@@ -112,8 +142,8 @@ export const handlers = [
   http.get(`${API}/me`, () =>
     HttpResponse.json({
       user: db.session.user ?? 'demo',
-      role: 'admin',
-      profiles: [{ slug: 'main', name: 'Main', language: null }],
+      role: db.session.role ?? 'admin',
+      profiles: db.profiles,
     }),
   ),
   http.post(`${API}/auth/login`, async ({ request }) => {
@@ -343,6 +373,73 @@ export const handlers = [
     if (change.name) source.name = change.name.trim()
     if (change.status) source.status = change.status
     return HttpResponse.json(source)
+  }),
+
+  // --- Catalogue --------------------------------------------------------------
+  http.get(`${P}/catalogue`, ({ request }) => {
+    const url = new URL(request.url)
+    const health = url.searchParams.getAll('status')
+    const feeds: ProfileCatalogueSourceOut[] = [
+      ...db.sources.map((s) => catalogueFeed(s, s.status === 'dead' ? 'active' : s.status, 1)),
+      ...db.otherFeeds.map((s) => catalogueFeed(s, null, 1)),
+    ]
+      .filter((f) => health.length === 0 || health.includes(f.status))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return page(feeds, url)
+  }),
+  http.post(`${P}/catalogue/:id`, ({ params }) => {
+    if (db.sources.some((s) => String(s.id) === params.id)) {
+      return problem(409, 'Conflict', 'already one of your sources')
+    }
+    const feed = db.otherFeeds.find((s) => String(s.id) === params.id)
+    if (!feed) return problem(404, 'Not Found', `no source ${String(params.id)}`)
+    db.otherFeeds = db.otherFeeds.filter((s) => s !== feed)
+    db.sources.push(feed)
+    return HttpResponse.json(feed, { status: 201 })
+  }),
+  http.patch(`${API}/sources/:id`, async ({ params, request }) => {
+    const feed = [...db.sources, ...db.otherFeeds].find((s) => String(s.id) === params.id)
+    if (!feed) return problem(404, 'Not Found', `no source ${String(params.id)}`)
+    const change = (await request.json()) as CatalogueChange
+    if (change.name) feed.name = change.name.trim()
+    if (change.status === 'dead') feed.status = 'dead'
+    if (change.status === 'active' && feed.status === 'dead') feed.status = 'active'
+    const subscribed = db.sources.includes(feed)
+    return HttpResponse.json(catalogueFeed(feed, subscribed ? 'active' : null, 1))
+  }),
+
+  // --- Profiles ---------------------------------------------------------------
+  http.post(`${API}/profiles`, async ({ request }) => {
+    const body = (await request.json()) as NewProfile
+    if (db.profiles.some((p) => p.slug === body.slug)) {
+      return problem(409, 'Conflict', `${DEMO_USER} already has a profile '${body.slug}'`)
+    }
+    const added: ProfileOut = { slug: body.slug, name: body.name.trim(), language: null }
+    db.profiles.push(added)
+    return HttpResponse.json(added, { status: 201 })
+  }),
+  http.patch(`${API}/profiles/:slug`, async ({ params, request }) => {
+    const profile = db.profiles.find((p) => p.slug === params.slug)
+    if (!profile) return problem(404, 'Not Found', `no profile '${String(params.slug)}'`)
+    const change = (await request.json()) as ProfileChange
+    if (change.slug && change.slug !== profile.slug) {
+      if (db.profiles.some((p) => p.slug === change.slug)) {
+        return problem(409, 'Conflict', `${DEMO_USER} already has a profile '${change.slug}'`)
+      }
+      profile.slug = change.slug
+    }
+    if (change.name) profile.name = change.name.trim()
+    return HttpResponse.json(profile)
+  }),
+  http.delete(`${API}/profiles/:slug`, ({ params }) => {
+    if (!db.profiles.some((p) => p.slug === params.slug)) {
+      return problem(404, 'Not Found', `no profile '${String(params.slug)}'`)
+    }
+    if (db.profiles.length === 1) {
+      return problem(409, 'Conflict', 'the last profile cannot be deleted')
+    }
+    db.profiles = db.profiles.filter((p) => p.slug !== params.slug)
+    return new HttpResponse(null, { status: 204 })
   }),
 
   // --- Interests --------------------------------------------------------------

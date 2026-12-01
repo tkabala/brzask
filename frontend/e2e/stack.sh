@@ -35,6 +35,8 @@ case "${1:-}" in
     secret searxng_secret "$(openssl rand -hex 24)"
     compose up --detach --wait
     compose exec -T api brzask seed-demo
+    # A second reader, with the owner's password.
+    printf '%s\n%s\n' "${E2E_PASSWORD:?}" "$E2E_PASSWORD" | compose exec -T api brzask users create anna
     ;;
   down)
     compose down --volumes --remove-orphans

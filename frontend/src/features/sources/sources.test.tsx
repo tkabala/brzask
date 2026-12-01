@@ -213,3 +213,83 @@ describe('sources', () => {
     click.mockRestore()
   })
 })
+
+/** The feed's whole entry in a list. */
+function card(text: HTMLElement): HTMLElement {
+  const article = text.closest('article')
+  if (article === null) throw new Error('not in an entry')
+  return article
+}
+
+describe('catalogue', () => {
+  it('lists every feed with what this profile does with it, and subscribes', async () => {
+    const api = loggedInApi({})
+    const user = userEvent.setup()
+    renderApp('/p/main/sources')
+
+    await user.click(await screen.findByRole('link', { name: 'Catalogue' }))
+    const catalogue = await screen.findByRole('region', { name: 'Every feed' })
+    const theirs = within(card(await within(catalogue).findByText('Gadget Corner')))
+    expect(theirs.getByText('Read in 1 profile')).toBeInTheDocument()
+    expect(within(catalogue).getAllByText('in your sources').length).toBeGreaterThan(0)
+
+    await user.click(theirs.getByRole('button', { name: 'Subscribe' }))
+
+    expect(await theirs.findByText('in your sources')).toBeInTheDocument()
+    expect(api.sent('POST /api/v1/profiles/main/catalogue/:id')).toHaveLength(1)
+  })
+
+  it('gives admins the controls of the catalogue', async () => {
+    const api = loggedInApi({})
+    const user = userEvent.setup()
+    renderApp('/p/main/sources?tab=catalogue')
+
+    const catalogue = await screen.findByRole('region', { name: 'Every feed' })
+    const feed = within(card(await within(catalogue).findByText('Gadget Corner')))
+    await user.click(feed.getByRole('button', { name: 'Mark dead' }))
+    expect(await feed.findByText('dead')).toBeInTheDocument()
+
+    await user.click(feed.getByRole('button', { name: 'Rename' }))
+    await user.clear(feed.getByLabelText('Feed name'))
+    await user.type(feed.getByLabelText('Feed name'), 'Gadgets')
+    await user.click(feed.getByRole('button', { name: 'Save' }))
+
+    expect(await within(catalogue).findByText('Gadgets')).toBeInTheDocument()
+    expect(api.sent('PATCH /api/v1/sources/:id')).toHaveLength(2)
+  })
+
+  it('members subscribe but do not change the catalogue', async () => {
+    loggedInApi({
+      'GET /api/v1/me': () =>
+        json({
+          user: 'ann',
+          role: 'member',
+          profiles: [{ slug: 'main', name: 'Main', language: null }],
+        }),
+    })
+    renderApp('/p/main/sources?tab=catalogue')
+
+    const catalogue = await screen.findByRole('region', { name: 'Every feed' })
+    await within(catalogue).findByText('Gadget Corner')
+    expect(within(catalogue).getAllByRole('button', { name: 'Subscribe' }).length).toBe(2)
+    expect(within(catalogue).queryByRole('button', { name: 'Mark dead' })).toBeNull()
+    expect(within(catalogue).queryByRole('button', { name: 'Rename' })).toBeNull()
+  })
+
+  it('lists only dead feeds when asked', async () => {
+    const api = loggedInApi({})
+    const user = userEvent.setup()
+    renderApp('/p/main/sources?tab=catalogue')
+
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Show' }), 'dead')
+
+    await vi.waitFor(() => {
+      const asked = api.requests.map((r) => new URL(r.url))
+      expect(
+        asked.some(
+          (url) => url.pathname.endsWith('/catalogue') && url.searchParams.get('status') === 'dead',
+        ),
+      ).toBe(true)
+    })
+  })
+})

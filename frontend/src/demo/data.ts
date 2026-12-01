@@ -11,6 +11,7 @@ import type {
   DigestDayOut,
   DigestOut,
   InterestOut,
+  ProfileOut,
   RankingOut,
   RunKind,
   RunOut,
@@ -234,6 +235,20 @@ export const pendingSources = allSources.filter((s) => s.status === 'pending')
 
 /** A healthy source to copy, e.g. for one added in a story. */
 export const healthySource: SourceOut = must(sources[0], 'active source')
+
+/** Feeds of the catalogue that the demo profile does not read: another reader's. */
+export const otherReadersFeeds: SourceOut[] = [
+  { name: 'Oszczędzanie po polsku', url: 'https://oszczedzanie.example/feed.xml' },
+  { name: 'Gadget Corner', url: 'https://gadgets.example/rss' },
+].map((feed, index) => ({
+  ...healthySource,
+  ...feed,
+  id: 9000 + index,
+  site_url: null,
+  note: null,
+}))
+
+export const profiles: ProfileOut[] = [{ slug: 'main', name: 'Main', language: null }]
 
 export const interests: InterestOut[] = instance.interests.map((i) => ({
   ...i,

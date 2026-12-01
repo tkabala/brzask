@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ChangesRouteImport } from './routes/changes'
 import { Route as InterestsRouteImport } from './routes/interests'
+import { Route as ProfilesRouteImport } from './routes/profiles'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SourcesRouteImport } from './routes/sources'
 import { Route as StatusRouteImport } from './routes/status'
@@ -46,6 +47,11 @@ const ChangesRoute = ChangesRouteImport.update({
 const InterestsRoute = InterestsRouteImport.update({
   id: '/interests',
   path: '/interests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfilesRoute = ProfilesRouteImport.update({
+  id: '/profiles',
+  path: '/profiles',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SearchRoute = SearchRouteImport.update({
@@ -153,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/changes': typeof ChangesRoute
   '/interests': typeof InterestsRoute
+  '/profiles': typeof ProfilesRoute
   '/search': typeof SearchRoute
   '/sources': typeof SourcesRoute
   '/status': typeof StatusRoute
@@ -178,6 +185,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/changes': typeof ChangesRoute
   '/interests': typeof InterestsRoute
+  '/profiles': typeof ProfilesRoute
   '/search': typeof SearchRoute
   '/sources': typeof SourcesRoute
   '/status': typeof StatusRoute
@@ -203,6 +211,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/changes': typeof ChangesRoute
   '/interests': typeof InterestsRoute
+  '/profiles': typeof ProfilesRoute
   '/search': typeof SearchRoute
   '/sources': typeof SourcesRoute
   '/status': typeof StatusRoute
@@ -230,6 +239,7 @@ export interface FileRouteTypes {
     | '/'
     | '/changes'
     | '/interests'
+    | '/profiles'
     | '/search'
     | '/sources'
     | '/status'
@@ -255,6 +265,7 @@ export interface FileRouteTypes {
     | '/'
     | '/changes'
     | '/interests'
+    | '/profiles'
     | '/search'
     | '/sources'
     | '/status'
@@ -279,6 +290,7 @@ export interface FileRouteTypes {
     | '/'
     | '/changes'
     | '/interests'
+    | '/profiles'
     | '/search'
     | '/sources'
     | '/status'
@@ -305,6 +317,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ChangesRoute: typeof ChangesRoute
   InterestsRoute: typeof InterestsRoute
+  ProfilesRoute: typeof ProfilesRoute
   SearchRoute: typeof SearchRoute
   SourcesRoute: typeof SourcesRoute
   StatusRoute: typeof StatusRoute
@@ -338,6 +351,13 @@ declare module '@tanstack/react-router' {
       path: '/interests'
       fullPath: '/interests'
       preLoaderRoute: typeof InterestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profiles': {
+      id: '/profiles'
+      path: '/profiles'
+      fullPath: '/profiles'
+      preLoaderRoute: typeof ProfilesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/search': {
@@ -517,6 +537,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ChangesRoute: ChangesRoute,
   InterestsRoute: InterestsRoute,
+  ProfilesRoute: ProfilesRoute,
   SearchRoute: SearchRoute,
   SourcesRoute: SourcesRoute,
   StatusRoute: StatusRoute,

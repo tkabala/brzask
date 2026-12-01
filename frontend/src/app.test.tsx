@@ -376,6 +376,20 @@ describe('profiles remembered on this device', () => {
     })
   })
 
+  it('logging out forgets the profile used last', async () => {
+    // The demo API: logged in until the logout.
+    fakeApi({})
+    const user = userEvent.setup()
+    renderApp('/p/main/interests')
+    await screen.findByRole('heading', { name: 'Interests' })
+    expect(localStorage.getItem('brzask-profile')).toBe('main')
+
+    await user.click(screen.getByRole('button', { name: 'Log out' }))
+
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+    expect(localStorage.getItem('brzask-profile')).toBeNull()
+  })
+
   it('the navigation of a shared page keeps the profile used last', async () => {
     localStorage.setItem('brzask-profile', 'fun')
     fakeApi({ 'GET /api/v1/auth/session': () => json(loggedIn) })

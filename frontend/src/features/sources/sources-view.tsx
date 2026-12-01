@@ -18,6 +18,7 @@ interface Props {
   busyId?: number | null
   addForm?: ReactNode
   opmlForm?: ReactNode
+  tabs?: ReactNode
 }
 
 export function SourcesView({
@@ -31,6 +32,7 @@ export function SourcesView({
   busyId = null,
   addForm,
   opmlForm,
+  tabs,
 }: Props) {
   const { t } = useTranslation()
   const item = (source: SourceOut) => (
@@ -42,6 +44,7 @@ export function SourcesView({
   return (
     <div className="grid gap-10">
       <h1 className="text-2xl font-semibold tracking-tight">{t('sources.title')}</h1>
+      {tabs}
       {pending.length > 0 ? (
         <section aria-labelledby="pending-title">
           <h2 id="pending-title" className="text-lg font-semibold">

@@ -18,6 +18,8 @@ const SCREENS = [
   ['/p/main/archive', 'Archive'],
   ['/p/main/search', 'Search'],
   ['/sources', 'Sources'],
+  ['/p/main/sources?tab=catalogue', 'Sources'],
+  ['/profiles', 'Profiles'],
   ['/p/main/interests', 'Interests'],
   ['/changes', 'Changes'],
   ['/status', 'Status'],
@@ -48,7 +50,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     })
 
     for (const [path, heading] of SCREENS) {
-      test(`${heading} has no accessibility violations`, async ({ page }) => {
+      test(`${heading} (${path}) has no accessibility violations`, async ({ page }) => {
         await logIn(page)
         await page.goto(path)
         await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
@@ -243,4 +245,44 @@ test('today’s digest is readable offline, until logging out', async ({ page, c
   await page.reload()
   await expect(page.getByRole('status')).toBeVisible()
   await expect(cards).toHaveCount(0)
+})
+
+test('a second profile is created, switched to and deleted', async ({ page }) => {
+  await logIn(page)
+  await page.goto('/profiles')
+  const form = page.getByRole('form', { name: 'New profile' })
+  await form.getByLabel('Name').fill('Weekend')
+  await expect(form.getByLabel('Address')).toHaveValue('weekend')
+  await form.getByRole('button', { name: 'Create' }).click()
+  await expect(page.getByRole('link', { name: 'Weekend' })).toBeVisible()
+
+  await page.goto('/p/main/archive')
+  await page.getByRole('combobox', { name: 'Profile' }).selectOption('weekend')
+  await expect(page).toHaveURL(/\/p\/weekend\/archive$/)
+  await page.getByRole('link', { name: 'Today' }).click()
+  await expect(page.getByText('No digest yet today.')).toBeVisible()
+
+  await page.goto('/profiles')
+  await page.getByRole('button', { name: 'Delete' }).nth(1).click()
+  await page.getByRole('button', { name: 'Delete Weekend for good' }).click()
+  await expect(page.getByRole('link', { name: 'Weekend' })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Profile' })).toHaveCount(0)
+})
+
+test('another reader starts empty and subscribes from the catalogue', async ({ page }) => {
+  await logIn(page, '/', 'anna')
+  await expect(page.getByText('No digest yet today.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Status' })).toHaveCount(0)
+
+  await page.goto('/p/main/sources?tab=catalogue')
+  const catalogue = page.getByRole('region', { name: 'Every feed' })
+  const feed = catalogue.locator('article').filter({ hasText: 'Planner Notes' })
+  await feed.getByRole('button', { name: 'Subscribe' }).click()
+  await expect(feed.getByText('in your sources')).toBeVisible()
+  await expect(catalogue.getByRole('button', { name: 'Mark dead' })).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Your sources' }).click()
+  await expect(
+    page.getByRole('region', { name: 'All sources' }).getByText('Planner Notes'),
+  ).toBeVisible()
 })

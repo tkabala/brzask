@@ -55,6 +55,8 @@ export const ConversationEmpty: Story = {
 }
 export const Search: Story = { args: { path: '/search?q=postgres release' } }
 export const Sources: Story = { args: { path: '/sources' } }
+export const Catalogue: Story = { args: { path: '/p/main/sources?tab=catalogue' } }
+export const Profiles: Story = { args: { path: '/profiles' } }
 export const Interests: Story = { args: { path: '/interests' } }
 export const Status: Story = { args: { path: '/status' } }
 

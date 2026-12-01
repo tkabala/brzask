@@ -1,5 +1,6 @@
 import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -9,6 +10,7 @@ import {
   logoutMutation,
 } from '@/client/@tanstack/react-query.gen'
 import type { SessionOut } from '@/client/types.gen'
+import { ProfileSwitcher } from '@/components/profile-switcher'
 import { Button } from '@/components/ui/button'
 import { LANGUAGES } from '@/i18n'
 import { setCsrfToken } from '@/lib/api'
@@ -33,21 +35,26 @@ const ADMIN_NAV = [
   ['/status', 'status'],
 ] as const
 
+// The reader's own: create, rename and delete profiles.
+const USER_NAV = [['/profiles', 'profiles']] as const
+
 export function AppHeader({ session }: { session: SessionOut }) {
   const slug = useSlug()
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const theme = useTheme()
   const admin = session.role === 'admin'
+  // From the logout on, the header reads nothing: whatever it asked would end in 401.
+  const [leaving, setLeaving] = useState(false)
   // Only a count: when it cannot be read (offline, an error) the link shows none.
-  const changes = useQuery({ ...listChangesOptions(), enabled: admin })
+  const changes = useQuery({ ...listChangesOptions(), enabled: admin && !leaving })
   const waiting = changes.data?.length ?? 0
   // Asked after the changes count: a logout drops both, and neither is asked again.
   const dives = useQuery({
     ...listDivesOptions({ path: slug }),
     // Every 5 s while one is being written.
     refetchInterval: (query) => ((query.state.data?.active ?? 0) > 0 ? ACTIVE_REFETCH_MS : false),
-    enabled: !admin || changes.isSuccess,
+    enabled: !leaving && (!admin || changes.isSuccess),
   }).data
   const unread = dives?.unread ?? 0
   const logout = useMutation({
@@ -56,9 +63,14 @@ export function AppHeader({ session }: { session: SessionOut }) {
     // must go now, not whenever the connection returns.
     networkMode: 'always',
     onMutate: async () => {
+      setLeaving(true)
       forgetSaved(queryClient)
       // A read still under way could reach the server after the logout and come back 401.
       await queryClient.cancelQueries()
+    },
+    // Still logged in (the server could not be told): the header reads again.
+    onError: () => {
+      setLeaving(false)
     },
     onSettled: () => {
       setCsrfToken(null)
@@ -76,7 +88,7 @@ export function AppHeader({ session }: { session: SessionOut }) {
       <div className="mx-auto flex max-w-2xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
         <span className="font-semibold tracking-tight">{t('app.name')}</span>
         <nav className="flex flex-wrap gap-3 text-sm">
-          {[...PROFILE_NAV, ...(admin ? ADMIN_NAV : [])].map(([to, key]) => (
+          {[...PROFILE_NAV, ...USER_NAV, ...(admin ? ADMIN_NAV : [])].map(([to, key]) => (
             <Link
               key={to}
               to={to}
@@ -105,6 +117,7 @@ export function AppHeader({ session }: { session: SessionOut }) {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <ProfileSwitcher enabled={!leaving} />
           <label className="sr-only" htmlFor="language">
             {t('app.language')}
           </label>

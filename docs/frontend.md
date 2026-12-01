@@ -27,8 +27,10 @@ Every page of a profile's reading lives under `/p/<profile>/`
 below are relative to it. `/` opens the profile used last on this device when
 the reader still has it, else their first one, and the paths from before
 profiles (`/articles/<id>`, `/archive`, `/interests`, …) open the same page
-there. Sources, changes and status are shared by every profile and shown to
-admins only.
+there. Changes and status are shared by every profile and shown to admins
+only. With more than one profile the header has a switcher, which opens the
+same list in the other profile (a day, an article or a deep dive leads to its
+list, since it belongs to the profile it was opened in).
 
 | Path | Screen |
 |---|---|
@@ -38,8 +40,10 @@ admins only.
 | `/deep-dives`, `/deep-dives/<id>` | Deep dives newest first, unread ones marked; a report with its numbered sources, export buttons, or its state while it is written |
 | `/archive`, `/archive/<day>` | Days with a digest, and any day's digest |
 | `/search?q=` | Search by meaning; the query stays in the address |
-| `/sources?show=` | Pending decisions, every source with its fetch health and 30-day counts, adding one from any page of a site |
+| `/sources?show=` | The profile's sources: pending decisions, every source with its fetch health and 30-day counts, adding one from any page of a site |
+| `/sources?tab=catalogue&health=` | Every feed of the instance, read in how many profiles and what this one does with it; subscribing to one; admins also rename a feed or mark it dead or working for everyone |
 | `/interests` | Topics, keywords and reader notes; turning one off |
+| `/profiles` (not under a profile) | The reader's profiles: create one (its address follows the name until edited), rename it or change its address, delete it with a second click; the last one cannot be deleted |
 | `/changes` | Changes an agent proposed: approve or reject each; the navigation counts them |
 | `/status` | Counts, the last run of each pipeline, recent runs, pausing the digest |
 
@@ -139,8 +143,10 @@ brzask can [ask for its login again](reverse-proxy.md#the-installed-app-and-an-e
 A new version installs quietly and takes over the next time the app opens.
 Development (`just dev`) and Storybook run without it.
 
-The app saves two answers in the browser's `localStorage` (`brzask-cache`):
-the session, without its CSRF token, and today's digest. On the next start
+The app saves a few answers in the browser's `localStorage` (`brzask-cache`):
+the session, without its CSRF token, the reader's profiles and today's digest
+of each profile read. The profile used last is kept next to it
+(`brzask-profile`) and goes with it. On the next start
 they show at once and are fetched again right away. Offline, a banner says so,
 today's digest shows when its copy was saved, and other pages say they need a
 connection; the same copy shows, with its time, when the server cannot be
