@@ -325,6 +325,8 @@ def _load(session: Session, lines: Iterator[tuple[int, Any]]) -> Counts:
                 legacy.fill(table.name, row, reader)
             elif table.name == "users" and not counts["users"]:
                 session.execute(delete(table))
+            if subscription is not None and subscriptions is not None:
+                subscription = subscriptions.split(row, subscription)
             # One INSERT takes rows with the same columns; an older archive
             # may leave columns out.
             if table is not batch_table or (batch and batch[0].keys() != row.keys()):
@@ -376,24 +378,29 @@ class _Subscriptions:
         self.pending: list[dict[str, Any]] = []
         self.count = 0
 
-    def fill(
-        self, row: dict[str, Any], subscription: dict[str, Any], profile_id: int | None
-    ) -> None:
+    @staticmethod
+    def split(row: dict[str, Any], subscription: dict[str, Any]) -> dict[str, Any]:
+        """Give the source row its health, the same columns for every source so they
+        go into one INSERT; returns the reader's side of the row."""
         status = subscription.get("status") or "active"
         note = subscription.get("note")
         if status == "dead":
             row["status"], row["health_note"] = "dead", note
-            status, note = "active", None
-        else:
-            row["status"] = "active"
+            return {**subscription, "status": "active", "note": None}
+        row["status"], row["health_note"] = "active", None
+        return {**subscription, "status": status}
+
+    def fill(
+        self, row: dict[str, Any], subscription: dict[str, Any], profile_id: int | None
+    ) -> None:
         self.pending.append(
             {
                 "profile_id": profile_id,
                 "source_id": row["id"],
-                "status": status,
+                "status": subscription["status"],
                 "origin": subscription.get("origin") or "manual",
                 "origin_detail": subscription.get("origin_detail"),
-                "note": note,
+                "note": subscription.get("note"),
                 **{key: row[key] for key in ("created_at", "updated_at") if key in row},
             }
         )

@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, delete, func, select
+from sqlalchemy import Engine, delete, event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from brzask.db.migrations import head_revision
@@ -623,6 +623,32 @@ def test_a_stage_2_archive_moves_source_status_to_subscriptions(
         "404 for weeks",
     )
     assert {s.profile_id for s in subs.values()} == {make.default_profile().id}
+
+
+def test_a_stage_2_archives_sources_go_in_one_insert(
+    session: Session, sessions: sessionmaker[Session], make: Factories
+) -> None:
+    make.source("Read")
+    make.source("Gone", status=SourceStatus.DEAD, note="404 for weeks")
+    make.source("Quiet", status=SourceStatus.MUTED)
+    make.source("Also read")
+    lines = as_stage_2(export_lines(session))
+    clear(session)
+    make.user("owner")
+    inserts: list[str] = []
+
+    def count(*args: Any) -> None:
+        if args[2].startswith("INSERT INTO sources"):
+            inserts.append(args[2])
+
+    event.listen(Engine, "before_cursor_execute", count)
+    try:
+        import_archive(sessions, io.BytesIO(lines_to_archive(lines)))
+    finally:
+        event.remove(Engine, "before_cursor_execute", count)
+
+    assert len(inserts) == 1
+    assert session.scalar(select(func.count()).select_from(Subscription)) == 4
 
 
 def test_a_stage_1_archive_puts_reader_state_in_the_default_profile(
