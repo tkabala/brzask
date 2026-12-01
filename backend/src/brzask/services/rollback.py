@@ -172,6 +172,23 @@ def _set_status(
     return Undone(before=before, after={"status": status.value, "note": note})
 
 
+def _kill_revived(session: Session, change: Change, undone: Undone) -> Undone:
+    """A change that brought a dead feed back is undone with the feed dead again, with
+    the note it had; for every profile, as the revival was."""
+    if not logged(change.after).get("revived"):
+        return undone
+    note = logged(change.before).get("dead_note")
+    require_type(note is None or isinstance(note, str))
+    source = _locked_source(session, change)
+    if source.status is SourceHealth.DEAD:
+        return undone
+    SourceRepository(session).set_health(source, SourceHealth.DEAD, note)
+    return Undone(
+        before={**undone.before, "feed": SourceHealth.ACTIVE.value},
+        after={**undone.after, "feed": SourceHealth.DEAD.value},
+    )
+
+
 def _undo_status(session: Session, change: Change, _now: datetime) -> Undone:
     before, after = logged(change.before), logged(change.after)
     if change.action == "source.dead" or after["status"] == "dead":
@@ -185,7 +202,7 @@ def _undo_status(session: Session, change: Change, _now: datetime) -> Undone:
     status = before["status"]
     # Before subscriptions, a dead feed was a source status; it comes back active.
     restored = SubscriptionStatus.ACTIVE if status == "dead" else SubscriptionStatus(status)
-    return _set_status(session, subscription, restored, note)
+    return _kill_revived(session, change, _set_status(session, subscription, restored, note))
 
 
 def _undo_dead(session: Session, change: Change) -> Undone:
@@ -239,8 +256,14 @@ def _undo_reject(session: Session, change: Change, now: datetime) -> Undone:
 
 # A source's row stays when its addition is undone: articles point to it, and a
 # known URL is never proposed again. It was fetched if it was active, so it counts
-# as once enabled; a pending one never was.
-_AFTER_ADDITION = {"active": SubscriptionStatus.MUTED, "pending": SubscriptionStatus.REJECTED}
+# as once enabled; a pending one never was. One added muted or rejected (copied
+# from another profile) keeps that status.
+_AFTER_ADDITION = {
+    "active": SubscriptionStatus.MUTED,
+    "pending": SubscriptionStatus.REJECTED,
+    "muted": SubscriptionStatus.MUTED,
+    "rejected": SubscriptionStatus.REJECTED,
+}
 
 
 def _undo_addition(session: Session, change: Change, _now: datetime) -> Undone:
@@ -248,9 +271,10 @@ def _undo_addition(session: Session, change: Change, _now: datetime) -> Undone:
     # A source added by hand logs no status; it is always active.
     status = logged(change.after).get("status", SubscriptionStatus.ACTIVE.value)
     require_unchanged(change, "status", status, subscription.status.value)
-    return _set_status(
+    undone = _set_status(
         session, subscription, _AFTER_ADDITION[status], f"rolled back (change {change.id})"
     )
+    return _kill_revived(session, change, undone)
 
 
 _INTEREST_FIELDS: dict[str, Callable[[object], bool]] = {

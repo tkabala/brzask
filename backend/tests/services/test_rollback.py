@@ -13,7 +13,12 @@ from brzask.db.models import (
     SourceStatus,
     SubscriptionStatus,
 )
-from brzask.repositories import ChangeRepository, SettingRepository, SourceRepository
+from brzask.repositories import (
+    ChangeRepository,
+    SettingRepository,
+    SourceRepository,
+    SubscriptionRepository,
+)
 from brzask.services.errors import ConflictError, NotFoundError, ServiceError
 from brzask.services.interests import add_interest, edit_interest
 from brzask.services.pause import PAUSE_KEY, pause, paused_until, resume
@@ -35,6 +40,7 @@ from brzask.services.sources import (
     rename_source,
     set_note,
 )
+from brzask.services.subscriptions import copy_subscriptions
 from tests.factories import Factories, subscription_of
 
 NOW = datetime(2026, 11, 8, 7, tzinfo=UTC)
@@ -823,3 +829,64 @@ def test_note_rollback_refused_after_another_note(session: Session, make: Factor
 )
 def test_split_entity(value: str, expected: tuple[str, str] | None) -> None:
     assert split_entity(value) == expected
+
+
+# --- revived feeds and copied subscriptions ---------------------------------------
+
+
+def test_undoing_an_enable_that_revived_a_feed_marks_it_dead_again(
+    session: Session, make: Factories
+) -> None:
+    source = make.source(status=SourceStatus.DEAD, note="404 for weeks", subscribe=False)
+    profile = default_profile(session)
+    make.subscription(profile, source, SubscriptionStatus.MUTED)
+    enable_source(session, profile.id, str(source.id), actor="user")
+    assert source.status is SourceHealth.ACTIVE
+    original = last_change(session)
+
+    new = rollback_change(session, original.id, NOW, actor="user")
+
+    assert (source.status, source.health_note) == (SourceHealth.DEAD, "404 for weeks")
+    assert subscription_of(session, source).status is SubscriptionStatus.MUTED
+    assert new.after is not None and new.after["feed"] == "dead"
+
+
+def test_undoing_an_addition_that_revived_a_feed_marks_it_dead_again(
+    session: Session, make: Factories
+) -> None:
+    source = make.source(status=SourceStatus.DEAD, note="gone", subscribe=False)
+    add_source(session, default_profile(session).id, source.url, actor="user")
+    assert source.status is SourceHealth.ACTIVE
+
+    rollback_change(session, last_change(session).id, NOW, actor="user")
+
+    assert (source.status, source.health_note) == (SourceHealth.DEAD, "gone")
+
+
+def test_undoing_an_enable_of_a_working_feed_leaves_it_working(
+    session: Session, make: Factories
+) -> None:
+    source = make.source(status=SourceStatus.MUTED)
+    enable_source(session, default_profile(session).id, str(source.id), actor="user")
+
+    new = rollback_change(session, last_change(session).id, NOW, actor="user")
+
+    assert source.status is SourceHealth.ACTIVE
+    assert new.after is not None and "feed" not in new.after
+
+
+@pytest.mark.parametrize("status", [SubscriptionStatus.MUTED, SubscriptionStatus.REJECTED])
+def test_undoing_a_copied_subscription_keeps_its_status(
+    session: Session, make: Factories, status: SubscriptionStatus
+) -> None:
+    owner = default_profile(session)
+    source = make.source(status=SourceStatus(status.value))
+    target = make.default_profile_of(make.user("anna"))
+    copy_subscriptions(session, owner, target, statuses=(status,), actor="user")
+    original = last_change(session)
+
+    new = rollback_change(session, original.id, NOW, actor="user")
+
+    copied = SubscriptionRepository(session, target.id).get(source.id)
+    assert copied is not None and copied.status is status
+    assert new.action == "source.add.rollback"

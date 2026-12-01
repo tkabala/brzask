@@ -128,7 +128,9 @@ def propose_source(
     )
     if subscription is None:  # subscribed by another process since the check above
         return None
-    if revive and status is SubscriptionStatus.ACTIVE and source.status is SourceHealth.DEAD:
+    revived = revive and status is SubscriptionStatus.ACTIVE and source.status is SourceHealth.DEAD
+    dead_note = source.health_note
+    if revived:
         _revive(session, source)  # read from now on, as when a person enables it
     ChangeRepository(session).record(
         actor=actor,
@@ -136,7 +138,9 @@ def propose_source(
         entity_type="source",
         entity_id=str(source.id),
         status=ChangeStatus.APPLIED,
-        after={"name": source.name, "url": source.url, "status": status.value},
+        before={"dead_note": dead_note} if revived else None,
+        after={"name": source.name, "url": source.url, "status": status.value}
+        | ({"revived": True} if revived else {}),
         reason=note,
         profile_id=profile_id,
     )
@@ -320,6 +324,7 @@ def add_source(
     if subscription is None:
         raise ConflictError(f"{url} is already a source")
     revived = revive and source.status is SourceHealth.DEAD
+    dead_note = source.health_note
     if revived:
         _revive(session, source)
     ChangeRepository(session).record(
@@ -328,12 +333,15 @@ def add_source(
         entity_type="source",
         entity_id=str(source.id),
         status=ChangeStatus.APPLIED,
+        # An undo marks a revived feed dead again, with the note it had.
+        before={"dead_note": dead_note} if revived else None,
         after={
             "name": source.name,
             "url": source.url,
             "kind": source.kind.value,
             "site_url": source.site_url,
-        },
+        }
+        | ({"revived": True} if revived else {}),
         reason="the feed was dead; it is fetched again" if revived else None,
         profile_id=profile_id,
     )
@@ -489,12 +497,13 @@ def change_status(
     before = subscription.status
     if before is status and not revive:
         return False
-    before_note = subscription.note
+    logged_before: dict[str, Any] = {"status": before.value, "note": subscription.note}
     SubscriptionRepository(session, subscription.profile_id).set_status(
         subscription, status, reason
     )
     after: dict[str, Any] = {"status": status.value}
     if revive:
+        logged_before["dead_note"] = source.health_note  # given back by an undo
         _revive(session, source)
         after["revived"] = True  # the dead feed is fetched again, for every profile
     elif status is SubscriptionStatus.ACTIVE and not dead:
@@ -507,7 +516,7 @@ def change_status(
         entity_type="source",
         entity_id=str(subscription.source_id),
         status=ChangeStatus.APPLIED,
-        before={"status": before.value, "note": before_note},
+        before=logged_before,
         after=after,
         reason=reason,
         profile_id=subscription.profile_id,
