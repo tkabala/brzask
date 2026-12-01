@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import type { SourceOut } from '@/client/types.gen'
+import { initI18n } from '@/i18n'
 import { pendingSources, sources } from '@/demo/data'
 import { json, problem } from '@/test/fake-api'
 import { nth } from '@/test/nth'
@@ -291,5 +292,113 @@ describe('catalogue', () => {
         ),
       ).toBe(true)
     })
+  })
+})
+
+/** One feed as the catalogue lists it, read by another profile only. */
+function catalogueFeed(name: string, kind: 'feed' | 'release' = 'feed') {
+  return {
+    id: 900,
+    name,
+    url: 'https://gadgets.example/rss',
+    site_url: null,
+    kind,
+    status: 'active',
+    note: null,
+    subscribers: 1,
+    fetched_at: null,
+    fetch_error: null,
+    created_at: '2026-10-01T08:00:00Z',
+    subscription: null,
+  }
+}
+
+describe('catalogue actions', () => {
+  it('shows only the latest failure', async () => {
+    loggedInApi({
+      'POST /api/v1/profiles/main/catalogue/:id': () =>
+        problem(409, 'Conflict', 'already one of your sources'),
+      'PATCH /api/v1/sources/:id': () => problem(500, 'Internal Server Error', 'database down'),
+    })
+    const user = userEvent.setup()
+    renderApp('/p/main/sources?tab=catalogue')
+
+    const catalogue = await screen.findByRole('region', { name: 'Every feed' })
+    const feed = within(card(await within(catalogue).findByText('Gadget Corner')))
+    await user.click(feed.getByRole('button', { name: 'Subscribe' }))
+    expect(await screen.findByText('already one of your sources')).toBeInTheDocument()
+
+    await user.click(feed.getByRole('button', { name: 'Mark dead' }))
+    expect(await screen.findByText('database down')).toBeInTheDocument()
+    expect(screen.queryByText('already one of your sources')).toBeNull()
+  })
+
+  it('keeps a feed busy while its own request runs', async () => {
+    const held = new Map<string, () => void>()
+    const api = loggedInApi({
+      'POST /api/v1/profiles/main/catalogue/:id': (request) =>
+        new Promise<Response>((resolve) => {
+          held.set(new URL(request.url).pathname.split('/').at(-1) ?? '', () => {
+            resolve(problem(409, 'Conflict', 'already one of your sources'))
+          })
+        }),
+    })
+    const user = userEvent.setup()
+    renderApp('/p/main/sources?tab=catalogue')
+
+    const catalogue = await screen.findByRole('region', { name: 'Every feed' })
+    const first = within(card(await within(catalogue).findByText('Gadget Corner')))
+    const second = within(card(within(catalogue).getByText('Oszczędzanie po polsku')))
+    await user.click(first.getByRole('button', { name: 'Subscribe' }))
+    await user.click(second.getByRole('button', { name: 'Subscribe' }))
+    await vi.waitFor(() => {
+      expect(held.size).toBe(2)
+    })
+
+    const asked = api.sent('GET /api/v1/profiles/main/catalogue').length
+    const [answerFirst] = held.values()
+    answerFirst?.()
+    // The first has settled once the list is read again.
+    await vi.waitFor(() => {
+      expect(api.sent('GET /api/v1/profiles/main/catalogue').length).toBeGreaterThan(asked)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(second.getByRole('button', { name: 'Subscribe' })).toBeDisabled()
+    for (const answer of held.values()) answer()
+  })
+
+  it('renames from the name as listed now', async () => {
+    let name = 'Gadget Corner'
+    const user = userEvent.setup()
+    loggedInApi({
+      'GET /api/v1/profiles/main/catalogue': () =>
+        json({ items: [catalogueFeed(name)], next_cursor: null }),
+      // Another admin renamed it meanwhile; this one only marks it dead.
+      'PATCH /api/v1/sources/:id': () => {
+        name = 'Gadget Hub'
+        return problem(500, 'Internal Server Error', 'database down')
+      },
+    })
+    renderApp('/p/main/sources?tab=catalogue')
+
+    const catalogue = await screen.findByRole('region', { name: 'Every feed' })
+    const feed = within(card(await within(catalogue).findByText('Gadget Corner')))
+    await user.click(feed.getByRole('button', { name: 'Mark dead' }))
+    await within(catalogue).findByText('Gadget Hub')
+
+    await user.click(feed.getByRole('button', { name: 'Rename' }))
+    expect(feed.getByLabelText('Feed name')).toHaveValue('Gadget Hub')
+  })
+
+  it('names a release feed in the language of the page', async () => {
+    loggedInApi({
+      'GET /api/v1/profiles/main/catalogue': () =>
+        json({ items: [catalogueFeed('Gadget Corner', 'release')], next_cursor: null }),
+    })
+    initI18n('pl')
+    renderApp('/p/main/sources?tab=catalogue')
+
+    const feed = within(card(await screen.findByText('Gadget Corner')))
+    expect(feed.getByText('wydania')).toBeInTheDocument()
   })
 })

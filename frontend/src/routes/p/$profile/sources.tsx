@@ -65,13 +65,33 @@ function CataloguePage() {
     onMutate: ({ path }: { path: { source_id: number } }) => {
       setBusyId(path.source_id)
     },
-    onSettled: async () => {
+    onSettled: async (
+      _data: unknown,
+      _error: unknown,
+      { path }: { path: { source_id: number } },
+    ) => {
       await refresh()
-      setBusyId(null)
+      // Another feed may have become busy meanwhile; it stays so.
+      setBusyId((busy) => (busy === path.source_id ? null : busy))
     },
   }
-  const subscribe = useMutation({ ...subscribeMutation(), ...settle })
-  const change = useMutation({ ...changeCatalogueSourceMutation(), ...settle })
+  // Only the latest failure shows: one of the other kind is cleared when it starts.
+  const subscribe = useMutation({
+    ...subscribeMutation(),
+    ...settle,
+    onMutate: (variables) => {
+      change.reset()
+      settle.onMutate(variables)
+    },
+  })
+  const change = useMutation({
+    ...changeCatalogueSourceMutation(),
+    ...settle,
+    onMutate: (variables) => {
+      subscribe.reset()
+      settle.onMutate(variables)
+    },
+  })
 
   if (feeds.isError) {
     return <ProblemMessage error={feeds.error} onRetry={() => void feeds.refetch()} />

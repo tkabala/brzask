@@ -177,7 +177,7 @@ function CatalogueItem({
             </span>
           ) : null}
           {feed.kind === 'release' ? (
-            <span className="text-xs text-muted-foreground">releases</span>
+            <span className="text-xs text-muted-foreground">{t('sources.releases')}</span>
           ) : null}
         </div>
       )}
@@ -211,6 +211,8 @@ function CatalogueItem({
             size="sm"
             disabled={busy}
             onClick={() => {
+              // The name as listed now: it may have changed since this entry first showed.
+              setName(feed.name)
               setRenaming(true)
             }}
           >

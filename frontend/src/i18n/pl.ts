@@ -106,6 +106,7 @@ export const pl: Resources = {
   },
   sources: {
     tabs: { subscriptions: 'Twoje źródła', catalogue: 'Katalog' },
+    releases: 'wydania',
     title: 'Źródła',
     pending: 'Czekają na decyzję',
     pendingHint: 'Zaproponowane przez wyszukiwanie lub otwierane linki.',

@@ -43,7 +43,7 @@ export function SourceItem({ source, onDecide, busy = false }: Props) {
           {t(`sources.status.${source.status}`)}
         </span>
         {source.kind === 'release' ? (
-          <span className="text-xs text-muted-foreground">releases</span>
+          <span className="text-xs text-muted-foreground">{t('sources.releases')}</span>
         ) : null}
       </div>
       <a

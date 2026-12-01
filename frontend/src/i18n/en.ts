@@ -101,6 +101,8 @@ export const en = {
   },
   sources: {
     tabs: { subscriptions: 'Your sources', catalogue: 'Catalogue' },
+    // A feed of a project's releases (GitHub, GitLab, PyPI and the like).
+    releases: 'releases',
     title: 'Sources',
     pending: 'Waiting for a decision',
     pendingHint: 'Proposed by discovery or by links you opened.',
