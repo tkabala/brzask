@@ -395,7 +395,7 @@ export const zNewPause = z.object({
  */
 export const zNewProfile = z.object({
     slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),
-    name: z.string().min(1).max(100)
+    name: z.string().min(1).max(100).regex(/^[^\x00]*$/)
 });
 
 /**
@@ -446,7 +446,7 @@ export const zProblem = z.object({
  */
 export const zProfileChange = z.object({
     slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/).nullish(),
-    name: z.string().min(1).max(100).nullish()
+    name: z.string().min(1).max(100).regex(/^[^\x00]*$/).nullish()
 });
 
 /**

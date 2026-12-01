@@ -71,3 +71,12 @@ def test_a_slug_of_another_user_is_404(client: TestClient, make: Factories) -> N
     renamed = client.patch("/api/v1/profiles/owners", json={"name": "Mine"}, headers=headers)
     assert renamed.status_code == 404
     assert client.delete("/api/v1/profiles/owners", headers=headers).status_code == 404
+
+
+def test_a_name_with_a_nul_character_is_refused(client: TestClient, make: Factories) -> None:
+    headers = log_in(client, make)
+
+    created = client.post("/api/v1/profiles", json={"slug": "x", "name": "a\x00b"}, headers=headers)
+    renamed = client.patch("/api/v1/profiles/main", json={"name": "a\x00b"}, headers=headers)
+
+    assert (created.status_code, renamed.status_code) == (422, 422)

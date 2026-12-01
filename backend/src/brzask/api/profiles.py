@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from brzask.api import problems
 from brzask.api.auth import Actor, Identity
-from brzask.api.deps import DbSession
+from brzask.api.deps import NO_NUL, DbSession
 from brzask.db.models import Profile, User, UserRole
 from brzask.services import profiles
 from brzask.services.errors import NotFoundError
@@ -17,7 +17,7 @@ from brzask.services.profiles import MAX_NAME, SLUG_PATTERN
 router = APIRouter(tags=["profiles"])
 
 Slug = Annotated[str, Path(pattern=SLUG_PATTERN, description="The profile's slug, e.g. `main`.")]
-ProfileName = Annotated[str, Field(min_length=1, max_length=MAX_NAME)]
+ProfileName = Annotated[str, Field(min_length=1, max_length=MAX_NAME, pattern=NO_NUL)]
 
 
 def _user(request: Request, session: DbSession) -> User:
