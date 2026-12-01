@@ -1,5 +1,66 @@
 # Changelog
 
+## [0.5.0](https://github.com/tkabala/brzask/compare/v0.4.0...v0.5.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sources:** a profile's sources moved to /api/v1/profiles/{slug}/sources; /api/v1/sources is now the admin's catalogue (rename, mark dead or alive).
+* **api:** the digest, article, deep dive, conversation, search and interest routes moved under /api/v1/profiles/{slug}; the first profile of every user is "main".
+* **auth:** the login takes a user name (the first admin is "owner"); with AUTH_MODE=header the header must name an existing user.
+
+### Features
+
+* **api:** list the catalogue for a profile and subscribe from it ([7fcac23](https://github.com/tkabala/brzask/commit/7fcac23a6553cd07c1e9083cc962d05c9d616f8f))
+* **api:** read and change your profiles under /api/v1/profiles/{slug} ([b4d23bd](https://github.com/tkabala/brzask/commit/b4d23bd5c89852b953fe7c889101394a49a094c4))
+* **api:** send a Content Security Policy and security headers ([e7647e2](https://github.com/tkabala/brzask/commit/e7647e28187323994add16963e779c19294a420d))
+* **auth:** log in as a user; only admins may use the API ([b934cd5](https://github.com/tkabala/brzask/commit/b934cd5cbe33347b1a31562630ff6f4ae254e9fd))
+* **auth:** read AUTH_PASSWORD_HASH once, as the first admin's password ([45e1e12](https://github.com/tkabala/brzask/commit/45e1e1227f3785bd89eb981202ee3c153fe3511f))
+* **digest:** fetch each feed once and build a digest for every profile ([31a1632](https://github.com/tkabala/brzask/commit/31a1632459804d9ac041a4fc2a9acf250244c509))
+* **profiles:** add profiles and keep each reader's view of an article apart ([38b92c2](https://github.com/tkabala/brzask/commit/38b92c2a18319916cf39e47b5ef484d663a455b5))
+* **profiles:** manage profiles from the command line; tokens belong to a profile ([899de0e](https://github.com/tkabala/brzask/commit/899de0edcccca4043aba88c2e398d14bae494e2c))
+* **sources:** one catalogue of feeds, a subscription per profile ([05bde7f](https://github.com/tkabala/brzask/commit/05bde7f9cb881ead6669d2c5ad8140b32a81457f))
+* **users:** add users and give sessions and tokens an owner ([78d7a23](https://github.com/tkabala/brzask/commit/78d7a2316d1b95b42496284456075860b0a95fb6))
+* **users:** manage users from the command line; tokens belong to a user ([67af943](https://github.com/tkabala/brzask/commit/67af943bf41e86ecbd378aab5b5886a48e9cc35e))
+* **web:** every reading page belongs to a profile ([7bde72b](https://github.com/tkabala/brzask/commit/7bde72b9835b143d3ed4a19752c90c6c27d1a6c3))
+* **web:** log in with a user name ([33b5465](https://github.com/tkabala/brzask/commit/33b5465e63922f0e713b47ee2a2e72e323544f9c))
+* **web:** switch profiles, manage them, and subscribe from the catalogue ([0a1611b](https://github.com/tkabala/brzask/commit/0a1611b8c71de6d914d546ec762d649a12fbd3c9))
+
+
+### Bug Fixes
+
+* **api:** refuse a profile name containing a NUL character ([941d16d](https://github.com/tkabala/brzask/commit/941d16ddabd7bea04c6ee019d441154324d6082e))
+* **auth:** say why a proxy's user gets no access, and how to fix it ([6d04944](https://github.com/tkabala/brzask/commit/6d049441ed20e42d3b76d3807d92e6cda7a5829b))
+* **briefs:** call a video a video in its brief ([5b069a5](https://github.com/tkabala/brzask/commit/5b069a5491a06d349a3abd89b7969de0df5dfde1))
+* **cli:** say that run --profile defaults to every profile ([5474c08](https://github.com/tkabala/brzask/commit/5474c08853715c5451905b3b2d5afe04a50f2a37))
+* **digest:** keep fetched entries for profiles that already have today's digest ([959f0ef](https://github.com/tkabala/brzask/commit/959f0eff644fc9d6064d9cf76bfbd02df3491ddc))
+* **digest:** keep other profiles' feed validators in a run for one profile ([f45ba81](https://github.com/tkabala/brzask/commit/f45ba816f16fb953694ca409898e121cd20344bb))
+* **discovery:** propose unjudged only the working feeds another profile reads ([bb8221c](https://github.com/tkabala/brzask/commit/bb8221c3c4ae34b798351717be1cc720d80cf295))
+* **notify:** announce the digest once a run built it ([2b67e23](https://github.com/tkabala/brzask/commit/2b67e235ae8ab6a71b8bb888336f8be241135e34))
+* **profiles:** keep links, notifications and proposals in the right profile ([20032f6](https://github.com/tkabala/brzask/commit/20032f614f2f30b87c87c3d74e59fb5424b9cf05))
+* **profiles:** resolve a bare slug in the first admin's profiles only ([d9d5d80](https://github.com/tkabala/brzask/commit/d9d5d80d1df3dab959955f249c77a1a95e048b7e))
+* **replay:** select in the profile's own language ([51a10c7](https://github.com/tkabala/brzask/commit/51a10c72333f24c361ba6a8c330928deb2656f0c))
+* **review:** count only the articles that entered the profile's pool ([f57ce91](https://github.com/tkabala/brzask/commit/f57ce9119fc5c86a55da6c7fd7cc0b91bd3e1d2b))
+* **rollback:** mark a revived feed dead again, and undo copied subscriptions ([9a855fe](https://github.com/tkabala/brzask/commit/9a855fe3acf3eff10e400d1d7eefa0af61c686e7))
+* **runs:** read a digest run's stage stats from the profile's entry ([760ad5e](https://github.com/tkabala/brzask/commit/760ad5e6ba3335f3958bc2699547dac46925e95a))
+* **sources:** show members only read feeds, and let only admins revive a dead one ([8d93be0](https://github.com/tkabala/brzask/commit/8d93be01b8a9b8224ddad70108f1177d0fff63fe))
+* **web:** keep catalogue actions apart and translate the releases label ([3832655](https://github.com/tkabala/brzask/commit/3832655ba8f57be97b04e5b4f6d2fe9186a9021a))
+* **web:** move the navigation off a deleted profile and drop stale rename errors ([d67b214](https://github.com/tkabala/brzask/commit/d67b214845b56cf013143ae3fa90dac526bfd9cf))
+
+
+### Performance
+
+* **archive:** insert the sources of an older archive in batches ([f70c8c4](https://github.com/tkabala/brzask/commit/f70c8c4ada2573610cbb15fb8374fa066db1b426))
+
+
+### Documentation
+
+* add a security policy and a privacy statement ([052e234](https://github.com/tkabala/brzask/commit/052e23442867da04ec9a9937375f24aad1aa1c3a))
+* one catalogue of feeds, subscriptions and a digest per profile ([5e86b4d](https://github.com/tkabala/brzask/commit/5e86b4d128083906051094eb794d3a3277f4e2a1))
+* profiles, the profile in the path, and what profiles share ([9a1bedf](https://github.com/tkabala/brzask/commit/9a1bedf7f18ed476f0da3a1e025e978aee498c96))
+* say which profiles a run works for, and what a source's activity counts ([d3cee94](https://github.com/tkabala/brzask/commit/d3cee9450743ea7ae759eb085895ff5733d9620a))
+* users, logging in by name and naming a user from the proxy ([1876960](https://github.com/tkabala/brzask/commit/18769605152236de2cfd2dac7587261dec6f6831))
+
 ## [0.4.0](https://github.com/tkabala/brzask/compare/v0.3.1...v0.4.0) (2026-11-24)
 
 
