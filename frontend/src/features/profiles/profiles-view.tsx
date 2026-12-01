@@ -14,6 +14,8 @@ interface Props {
   creating?: boolean
   createError?: unknown
   onRename: (profile: ProfileOut, values: ProfileValues) => Promise<unknown>
+  /** A form opens: the error of an earlier rename no longer applies. */
+  onEdit?: () => void
   renameError?: unknown
   onDelete: (profile: ProfileOut) => void
   deleteError?: unknown
@@ -27,6 +29,7 @@ export function ProfilesView({
   creating = false,
   createError = null,
   onRename,
+  onEdit,
   renameError = null,
   onDelete,
   deleteError = null,
@@ -81,6 +84,7 @@ export function ProfilesView({
                       onClick={() => {
                         setConfirming(null)
                         setEditing(profile.slug)
+                        onEdit?.()
                       }}
                     >
                       {t('app.edit')}

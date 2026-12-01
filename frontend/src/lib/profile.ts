@@ -3,7 +3,7 @@
  * on this device is remembered, so `/` opens it again.
  */
 import { useParams } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
 import { browserStorage, LAST_PROFILE_KEY as LAST_PROFILE } from '@/lib/offline-cache'
 
@@ -11,7 +11,18 @@ import { browserStorage, LAST_PROFILE_KEY as LAST_PROFILE } from '@/lib/offline-
  * the last one used on this device, else `main`. */
 export function useProfile(): string {
   const params: { profile?: string } = useParams({ strict: false })
-  return params.profile ?? lastProfile() ?? 'main'
+  // Followed, so a shared page's links move when the profile used last is renamed or deleted.
+  const last = useSyncExternalStore(onRemembered, lastProfile, lastProfile)
+  return params.profile ?? last ?? 'main'
+}
+
+const listeners = new Set<() => void>()
+
+function onRemembered(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
 }
 
 /** The generated client's path parameter for the current profile. */
@@ -27,6 +38,7 @@ export function rememberProfile(slug: string): void {
   } catch {
     // Storage full or blocked: `/` then opens the first profile.
   }
+  for (const listener of listeners) listener()
 }
 
 export function lastProfile(): string | null {

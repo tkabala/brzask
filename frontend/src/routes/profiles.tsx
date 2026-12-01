@@ -52,6 +52,11 @@ function ProfilesPage() {
   const remove = useMutation({
     ...deleteProfileMutation(),
     onSuccess: async (_data, { path }) => {
+      // `/` and the shared pages would otherwise still lead to the deleted one.
+      if (lastProfile() === path.slug) {
+        const next = me.data?.profiles.find((profile) => profile.slug !== path.slug)
+        if (next) rememberProfile(next.slug)
+      }
       forgetProfile(queryClient, path.slug)
       await refresh()
     },
@@ -72,6 +77,9 @@ function ProfilesPage() {
       onRename={(profile, values) => {
         setBusySlug(profile.slug)
         return rename.mutateAsync({ path: { slug: profile.slug }, body: values })
+      }}
+      onEdit={() => {
+        rename.reset()
       }}
       renameError={rename.error}
       onDelete={(profile) => {

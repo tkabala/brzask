@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { json } from '@/test/fake-api'
+import { json, problem } from '@/test/fake-api'
 import { nth } from '@/test/nth'
 import { renderApp } from '@/test/render'
 import { loggedInApi } from '@/test/setup-screens'
@@ -96,6 +96,28 @@ describe('profiles page', () => {
     expect(localStorage.getItem('brzask-profile')).toBe('play')
   })
 
+  it('forgets a failed rename when another profile is edited', async () => {
+    loggedInApi({
+      'GET /api/v1/me': () => json(two),
+      'PATCH /api/v1/profiles/:slug': () =>
+        problem(409, 'Conflict', "owner already has a profile 'main'"),
+    })
+    const user = userEvent.setup()
+    renderApp('/profiles')
+
+    await user.click(nth(await screen.findAllByRole('button', { name: 'Edit' }), 1))
+    const form = screen.getByRole('form', { name: 'Rename Fun' })
+    await user.clear(within(form).getByLabelText('Address'))
+    await user.type(within(form).getByLabelText('Address'), 'main')
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    expect(await within(form).findByText(/already has a profile/)).toBeInTheDocument()
+    await user.click(within(form).getByRole('button', { name: 'Cancel' }))
+
+    await user.click(nth(screen.getAllByRole('button', { name: 'Edit' }), 0))
+    const other = screen.getByRole('form', { name: 'Rename Main' })
+    expect(within(other).queryByText(/already has a profile/)).toBeNull()
+  })
+
   it('deletes a profile on a second click, and never the last one', async () => {
     let profiles = two
     const api = loggedInApi({
@@ -120,6 +142,29 @@ describe('profiles page', () => {
     expect(api.sent('DELETE /api/v1/profiles/fun')).toHaveLength(1)
     // Main is the last one left.
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  })
+
+  it('deleting the profile used last moves the navigation to one that is left', async () => {
+    localStorage.setItem('brzask-profile', 'fun')
+    let profiles = two
+    loggedInApi({
+      'GET /api/v1/me': () => json(profiles),
+      'DELETE /api/v1/profiles/fun': () => {
+        profiles = { ...two, profiles: [two.profiles[0]] as never }
+        return new Response(null, { status: 204 })
+      },
+    })
+    const user = userEvent.setup()
+    renderApp('/profiles')
+    expect(await screen.findByRole('link', { name: 'Today' })).toHaveAttribute('href', '/p/fun')
+
+    await user.click(nth(await screen.findAllByRole('button', { name: 'Delete' }), 1))
+    await user.click(screen.getByRole('button', { name: 'Delete Fun for good' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'Today' })).toHaveAttribute('href', '/p/main')
+    })
+    expect(localStorage.getItem('brzask-profile')).toBe('main')
   })
 })
 
