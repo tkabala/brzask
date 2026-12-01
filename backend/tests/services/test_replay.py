@@ -141,6 +141,19 @@ def test_each_day_is_chosen_again_from_what_it_could_see(
     assert summary.usage["calls"] == 4
 
 
+def test_the_selection_writes_in_the_profiles_language(
+    sessions: sessionmaker[Session], session: Session, history: dict[str, Article]
+) -> None:
+    default_profile(session).language = "pl"
+    session.commit()
+    model = FakeModel()
+
+    replay(sessions, clients(model), since=YESTERDAY)
+
+    polish = prompts.language("pl").name
+    assert all(polish in prompt for prompt in model.prompts["selection"])
+
+
 def test_a_brief_view_counts_as_opened(
     sessions: sessionmaker[Session], session: Session, make: Factories, history: dict[str, Article]
 ) -> None:

@@ -50,7 +50,7 @@ from brzask.clients.usage import CallUsage, UsageMeter
 from brzask.concurrency import ContextThreadPoolExecutor
 from brzask.config import get_settings
 from brzask.config.settings import LLMSettings
-from brzask.db.models import Article, RunKind
+from brzask.db.models import Article, Profile, RunKind
 from brzask.log import get_logger
 from brzask.prompts import Language
 from brzask.repositories import EmbeddingRepository, ProfileArticleRepository, SourceRepository
@@ -404,6 +404,10 @@ def replay(
             profile_id = only_profile(session).id
         if runs is None:
             runs = ProfileArticleRepository(session, profile_id).digest_runs(since)
+        profile = session.get(Profile, profile_id)
+    if profile is not None and profile.language:
+        # Selection writes in the profile's language, as the digest does.
+        clients = replace(clients, language=prompts.language(profile.language))
     if stored and clients.embedding_model not in stored:
         # Deduplication would compare nothing and the replay would look valid.
         raise ServiceError(
