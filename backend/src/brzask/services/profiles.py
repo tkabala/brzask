@@ -69,7 +69,14 @@ def profile_by_ref(session: Session, ref: str | None) -> Profile:
     if username:
         query = query.where(func.lower(User.username) == username.lower())
     else:
-        query = query.where(User.role == UserRole.ADMIN).order_by(User.id).limit(1)
+        first_admin = (
+            select(User.id)
+            .where(User.role == UserRole.ADMIN)
+            .order_by(User.id)
+            .limit(1)
+            .scalar_subquery()
+        )
+        query = query.where(User.id == first_admin)
     profile = session.scalar(query)
     if profile is None:
         raise NotFoundError(f"no profile {ref!r}; name it as <user>/<slug>")

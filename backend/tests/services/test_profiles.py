@@ -133,3 +133,15 @@ def test_deleting_a_profile_rejects_its_pending_proposals(
 
     session.expire_all()
     assert session.get(Change, change.id).status is ChangeStatus.REJECTED  # type: ignore[union-attr]
+
+
+def test_a_bare_slug_names_a_profile_of_the_first_admin_only(
+    session: Session, make: Factories
+) -> None:
+    owner = make.owner()
+    work = make.profile(make.user("second-admin"), "work")
+
+    assert profiles.profile_by_ref(session, "main").user_id == owner.id
+    assert profiles.profile_by_ref(session, "second-admin/work").id == work.id
+    with pytest.raises(NotFoundError):
+        profiles.profile_by_ref(session, "work")
