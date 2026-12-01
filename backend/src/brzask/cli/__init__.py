@@ -179,7 +179,7 @@ def run(
     force: Annotated[
         bool, typer.Option("--force", help="Run even when paused or already done today.")
     ] = False,
-    profile: common.ProfileOption = None,
+    profile: common.RunProfileOption = None,
 ) -> None:
     """Run a pipeline now, as the worker would; for every profile unless one is given."""
     if pipeline not in PIPELINE_KINDS:

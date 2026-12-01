@@ -116,13 +116,26 @@ def table(headers: Sequence[str], rows: Sequence[Sequence[object]], *, err: bool
         )
 
 
+_PROFILE_HELP = "The profile, as <user>/<slug> (or a slug of the first admin)"
+
 # `--profile` of the commands that act in one profile.
 ProfileOption = Annotated[
     str | None,
     typer.Option(
-        "--profile",
-        "-p",
-        help="The profile, as <user>/<slug> (or a slug of the first admin); "
-        "default: the first admin's first profile.",
+        "--profile", "-p", help=f"{_PROFILE_HELP}; default: the first admin's first profile."
+    ),
+]
+
+# `--profile` of `run`, which otherwise runs every profile.
+RunProfileOption = Annotated[
+    str | None,
+    typer.Option("--profile", "-p", help=f"{_PROFILE_HELP}; default: every profile."),
+]
+
+# `--profile` of `replay`, which needs one as soon as there are several.
+ReplayProfileOption = Annotated[
+    str | None,
+    typer.Option(
+        "--profile", "-p", help=f"{_PROFILE_HELP}; required when there are several profiles."
     ),
 ]

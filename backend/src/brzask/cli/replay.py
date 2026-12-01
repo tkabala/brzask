@@ -48,7 +48,7 @@ def replay_command(
         Path | None, typer.Option("--json", help="Also write every day and pick to this file.")
     ] = None,
     workers: Annotated[int, typer.Option("--workers", min=1, help="Days replayed at once.")] = 4,
-    profile: common.ProfileOption = None,
+    profile: common.ReplayProfileOption = None,
 ) -> None:
     """Choose past digests again and compare the picks with what was opened.
 
