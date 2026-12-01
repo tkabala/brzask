@@ -63,10 +63,12 @@ def build_digest(context: RunContext, clients: DigestClients) -> None:
     """Fetch the feeds once, then build today's digest of every profile.
 
     Skipped when paused (unless forced). A profile that has today's digest is
-    skipped, unless forced: a forced run on a day that has a digest appends to
-    it, numbering on from the last position. A dry run computes everything and
-    writes nothing. One profile's failure is recorded in its stats and the
-    others go on; the run fails only when all of them failed.
+    skipped, unless forced, keeping the fetched entries in its pool; the run is
+    skipped before fetching when every profile has one. A forced run on a day
+    that has a digest appends to it, numbering on from the last position. A
+    dry run computes everything and writes nothing. One profile's failure is
+    recorded in its stats and the others go on; the run fails only when all of
+    them failed.
     """
     now = context.started_at
     day = now.astimezone(clients.timezone).date()
@@ -76,11 +78,18 @@ def build_digest(context: RunContext, clients: DigestClients) -> None:
         profiles = runnable_profiles(session, RunKind.DIGEST, context.only_profile_id)
         ids = [profile.id for profile in profiles]
         languages = {profile.id: profile.language for profile in profiles}
+        done = all(
+            ProfileArticleRepository(session, profile_id).last_digest_position(day) is not None
+            for profile_id in ids
+        )
         session.expunge_all()
     if pause is not None and not context.force:
         raise SkipRunError(f"paused until {pause.isoformat()}")
     if not ids:
         raise SkipRunError("no profile to run")
+    if done and not context.force:
+        # Before the fetch: its validators would be stored with no pool to keep the entries.
+        raise SkipRunError("today's digest already exists")
     fetched = fetch_feeds(context, clients.feeds, ids)
 
     def step(profile_context: RunContext) -> None:
@@ -121,6 +130,10 @@ def build_profile_digest(
             else None
         )
     if existing is not None and not context.force:
+        if not context.dry_run:
+            # The feeds were fetched for the other profiles, and the next fetch is
+            # conditional: the entries are kept in the pool, to be carried over.
+            profile_pool(context, fetched)
         raise SkipRunError("today's digest already exists")
     over = False
     if budget is not None:

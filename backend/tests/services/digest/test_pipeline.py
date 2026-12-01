@@ -185,9 +185,12 @@ def test_todays_digest_is_built_once_unless_forced(
     sources = [make.source() for _ in range(6)]
     run(sessions, clients(feeds_for(sources)))
 
-    again = run(sessions, clients(feeds_for(sources)))
+    feeds = feeds_for(sources)
+    again = run(sessions, clients(feeds))
     assert again.status is RunStatus.SKIPPED
     assert again.stats["reason"] == "today's digest already exists"
+    # Not fetched: the new validators would hide the entries from tomorrow's fetch.
+    assert feeds.requests == []
 
     forced = run(sessions, clients(feeds_for(sources, per_source=6)), force=True)
     assert forced.status is RunStatus.OK, forced.error
@@ -698,3 +701,30 @@ def test_one_profiles_error_leaves_the_others_digest(
     assert finished.stats["profiles"]["owner/main"]["error"] == "RuntimeError: ranking down"
     assert len(ProfileArticleRepository(session, anna.id).digest(TODAY)) == DIGEST_SIZE
     assert ProfileArticleRepository(session, main.id).digest(TODAY) == []
+
+
+def test_a_profile_with_todays_digest_keeps_the_entries_fetched_for_another(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    main, _anna, shared, hers = two_profiles(make)
+    make.article(shared[0], link="https://earlier.example/1", digest_date=TODAY)
+    session.commit()
+
+    finished = run(sessions, clients(feeds_for([*shared, hers])))
+
+    assert finished.status is RunStatus.OK, finished.error
+    assert finished.stats["profiles"]["owner/main"]["skipped"] == "today's digest already exists"
+    # The fetch answered with the shared feeds' entries once; the next one is conditional,
+    # so they stay in the main profile's pool for tomorrow.
+    seen_by_main = set(
+        session.scalars(
+            select(Article.link)
+            .join(ProfileArticle, ProfileArticle.article_id == Article.id)
+            .where(
+                ProfileArticle.profile_id == main.id,
+                ProfileArticle.state == ArticleState.SEEN,
+            )
+        )
+    )
+    assert {f"https://{s.id}.example/{n}" for s in shared for n in range(4)} <= seen_by_main
+    assert ProfileArticleRepository(session, main.id).last_digest_position(TODAY) == 1
