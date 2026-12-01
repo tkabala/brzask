@@ -77,6 +77,12 @@ def build_digest(context: RunContext, clients: DigestClients) -> None:
         pause = paused_until(session, now)
         profiles = runnable_profiles(session, RunKind.DIGEST, context.only_profile_id)
         ids = [profile.id for profile in profiles]
+        # A run for one profile leaves the others' feeds as their own runs need them.
+        left_out = (
+            [p.id for p in runnable_profiles(session, RunKind.DIGEST) if p.id not in ids]
+            if context.only_profile_id is not None
+            else []
+        )
         languages = {profile.id: profile.language for profile in profiles}
         done = all(
             ProfileArticleRepository(session, profile_id).last_digest_position(day) is not None
@@ -90,7 +96,7 @@ def build_digest(context: RunContext, clients: DigestClients) -> None:
     if done and not context.force:
         # Before the fetch: its validators would be stored with no pool to keep the entries.
         raise SkipRunError("today's digest already exists")
-    fetched = fetch_feeds(context, clients.feeds, ids)
+    fetched = fetch_feeds(context, clients.feeds, ids, left_out)
 
     def step(profile_context: RunContext) -> None:
         language = languages.get(require_profile(profile_context))

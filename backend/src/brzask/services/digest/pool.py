@@ -220,21 +220,25 @@ class FetchedFeeds:
 
 
 def fetch_feeds(
-    context: RunContext, fetcher: FeedReader, profile_ids: Collection[int]
+    context: RunContext,
+    fetcher: FeedReader,
+    profile_ids: Collection[int],
+    left_out: Collection[int] = (),
 ) -> FetchedFeeds:
     """Fetch, once, every working feed with an active subscription in `profile_ids`.
 
     Fetches are conditional, so a second fetch in the same run would mostly
     answer "not modified" with no entries: every profile's pool is built from
     this one. Outside a dry run, records each source's fetch outcome and
-    validators.
+    validators; a feed that a profile of `left_out` (not in this run) also
+    reads keeps its old validators, so that profile's next run still gets the
+    entries this one saw.
     """
     now = context.started_at
     with context.sessions.begin() as session:
-        sources = {
-            source.id: FeedSource.of(source)
-            for source in SourceRepository(session).fetched(profile_ids)
-        }
+        repository = SourceRepository(session)
+        sources = {source.id: FeedSource.of(source) for source in repository.fetched(profile_ids)}
+        shared = {source.id for source in repository.fetched(left_out)}
     feeds = list(sources.values())
     with context.stage("fetch"):
         results = fetcher.fetch_all(
@@ -242,7 +246,7 @@ def fetch_feeds(
         )
     if not context.dry_run:
         with context.sessions.begin() as session:
-            _record_fetches(session, feeds, results, now)
+            _record_fetches(session, feeds, results, now, keep_validators=shared)
     context.stats["fetch"] = {
         "sources": len(feeds),
         "not_modified": sum(result.status is FetchStatus.NOT_MODIFIED for result in results),
@@ -327,7 +331,11 @@ def _new_article(candidate: Candidate) -> NewArticle:
 
 
 def _record_fetches(
-    session: Session, feeds: Sequence[FeedSource], results: Sequence[FeedResult], at: datetime
+    session: Session,
+    feeds: Sequence[FeedSource],
+    results: Sequence[FeedResult],
+    at: datetime,
+    keep_validators: Collection[int] = (),
 ) -> None:
     repository = SourceRepository(session)
     # Loaded again: a source deleted during the fetch is skipped.
@@ -342,7 +350,7 @@ def _record_fetches(
             )
             continue
         repository.record_fetch(source, at)
-        if result.status is FetchStatus.OK:
+        if result.status is FetchStatus.OK and source.id not in keep_validators:
             repository.set_fetch_validators(source, result.etag, result.last_modified)
         if result.moved_to:
             move_source(session, source, result.moved_to, actor=ACTOR)

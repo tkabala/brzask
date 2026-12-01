@@ -12,6 +12,7 @@ from brzask.services.digest.pool import (
     Candidate,
     FeedSource,
     carried_candidates,
+    fetch_feeds,
     filter_candidates,
     fresh_candidates,
     gather_candidates,
@@ -307,3 +308,27 @@ def test_a_dry_run_writes_nothing(
     session.expire_all()
     assert article_count(session) == before
     assert (source.fetched_at, source.etag) == (None, None)
+
+
+def test_a_feed_another_profile_reads_keeps_its_validators_when_that_one_is_left_out(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    main = make.default_profile()
+    other = make.profile(make.owner(), "other")
+    shared = make.source(url="https://shared.example/feed", etag='"old"')
+    make.subscription(other, shared)
+    own = make.source(url="https://own.example/feed", etag='"old"')
+    session.commit()
+    feeds = FakeFeeds(
+        {
+            url: FeedResult(url, FetchStatus.OK, [entry(f"{url}/1")], etag='"new"')
+            for url in (shared.url, own.url)
+        }
+    )
+
+    fetch_feeds(context(sessions), feeds, [main.id], left_out=[other.id])
+
+    session.expire_all()
+    # The other profile's next run still asks for what changed since its last one.
+    assert (shared.etag, shared.fetched_at) == ('"old"', NOW)
+    assert own.etag == '"new"'

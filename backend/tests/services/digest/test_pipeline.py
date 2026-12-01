@@ -90,7 +90,7 @@ class FakeModel:
         return {"articles": articles}, Completion("{}", usage)
 
 
-def feeds_for(sources: list[Source], per_source: int = 4) -> FakeFeeds:
+def feeds_for(sources: list[Source], per_source: int = 4, etag: str | None = None) -> FakeFeeds:
     """Entries with distinct text, so deduplication keeps them all."""
     return FakeFeeds(
         {
@@ -102,6 +102,7 @@ def feeds_for(sources: list[Source], per_source: int = 4) -> FakeFeeds:
                     for n in range(per_source)
                     for link in [f"https://{source.id}.example/{n}"]
                 ],
+                etag=etag,
             )
             for source in sources
         }
@@ -131,6 +132,7 @@ def run(
     *,
     dry_run: bool = False,
     force: bool = False,
+    profile_id: int | None = None,
 ) -> Any:
     def pipeline(context: RunContext) -> None:
         context.started_at = NOW
@@ -141,6 +143,7 @@ def run(
         RunKind.DIGEST,
         dry_run=dry_run,
         force=force,
+        profile_id=profile_id,
         pipelines={RunKind.DIGEST: pipeline},
     )
 
@@ -728,3 +731,19 @@ def test_a_profile_with_todays_digest_keeps_the_entries_fetched_for_another(
     )
     assert {f"https://{s.id}.example/{n}" for s in shared for n in range(4)} <= seen_by_main
     assert ProfileArticleRepository(session, main.id).last_digest_position(TODAY) == 1
+
+
+def test_a_run_for_one_profile_leaves_the_others_feeds_to_fetch_again(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    _main, anna, shared, hers = two_profiles(make)
+    feeds = feeds_for([*shared, hers], etag='"v1"')
+
+    finished = run(sessions, clients(feeds), profile_id=anna.id)
+
+    assert finished.status is RunStatus.OK, finished.error
+    assert set(finished.stats["profiles"]) == {"anna/main"}
+    session.expire_all()
+    # The owner's next run sends no validators for the shared feeds, so it gets their entries.
+    assert {s.etag for s in shared} == {None}
+    assert hers.etag == '"v1"'
