@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -196,6 +196,29 @@ async def test_dedup_decisions_name_both_articles(
     assert judged["external"] == {"title": "Story at B", "kept_title": "Story at A"}
     assert repeat["external"] == {"title": None, "kept_title": None}
     assert "no finished digest run for 2026-01-01" in error_text(missing)
+
+
+async def test_dedup_decisions_of_the_tokens_profile(
+    connect: Connect, read_token: str, make: Factories
+) -> None:
+    mine = {"same_day_method": "judge", "judged_pairs": 4, "drops": []}
+    run = make.run(
+        SEEN,
+        stats={
+            "date": "2026-11-10",
+            "profiles": {"owner/main": {"deduplication": mine}, "anna/main": {"skipped": "x"}},
+        },
+    )
+    make.run(
+        SEEN + timedelta(hours=1),
+        stats={"date": "2026-11-10", "profiles": {"owner/main": {"skipped": "no candidates"}}},
+    )
+
+    async with connect(read_token) as client:
+        latest = data(await client.call_tool("dedup_decisions", {}))
+
+    assert latest["run_id"] == str(run.id)
+    assert latest["judged_pairs"] == 4
 
 
 async def test_costs(connect: Connect, read_token: str, make: Factories) -> None:

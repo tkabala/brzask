@@ -1,8 +1,8 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy.orm import Session
 
-from brzask.services.digests import recent_digests
+from brzask.services.digests import explain_ranking, recent_digests
 from brzask.services.profiles import default_profile
 from tests.factories import Factories
 
@@ -23,3 +23,28 @@ def test_recent_digests_newest_day_first(session: Session, make: Factories) -> N
 
 def test_recent_digests_without_any(session: Session) -> None:
     assert recent_digests(session, default_profile(session).id, 7) == []
+
+
+def test_a_pick_is_explained_from_its_profiles_stats(session: Session, make: Factories) -> None:
+    started = datetime(2026, 11, 10, 6, tzinfo=UTC)
+    article = make.article(digest_date=date(2026, 11, 10), shown_at=started)
+    make.run(
+        started,
+        stats={
+            "date": "2026-11-10",
+            "profiles": {
+                "owner/main": {
+                    "pool": {"candidates": 120},
+                    "ranking": {"ranked": 40, "top": 20, "method": "llm"},
+                    "deduplication": {"survivors": 15, "same_day_method": "threshold"},
+                },
+                "anna/main": {"pool": {"candidates": 3}},
+            },
+        },
+    )
+
+    explained = explain_ranking(session, default_profile(session).id, article.id)
+
+    assert (explained.pool, explained.ranked, explained.top) == (120, 40, 20)
+    assert (explained.ranking_method, explained.deduplicated_to) == ("llm", 15)
+    assert explained.deduplication_method == "threshold"

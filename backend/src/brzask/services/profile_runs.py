@@ -69,7 +69,8 @@ def for_each_profile(
     """Run `step` for each profile; a profile's error or skip is recorded and the others go on.
 
     Each profile's stats, timings and usage go to `stats["profiles"][<user>/<slug>]`;
-    its stage timings are also added to the run's.
+    its stage timings are also added to the run's. The run's spending limit state
+    (`budget`) is the last profile's that checked it: the limit is the instance's.
     The run is skipped when there is no profile or every profile skipped, and
     fails when every profile that ran failed.
     """
@@ -101,6 +102,8 @@ def for_each_profile(
             "timings": child.timings,
             "usage": child.usage.summary(),
         }
+        if child.stats.get("budget"):
+            context.stats["budget"] = child.stats["budget"]
     if len(skipped) == len(profiles):
         reasons = set(skipped)
         raise SkipRunError(reasons.pop() if len(reasons) == 1 else "every profile skipped")

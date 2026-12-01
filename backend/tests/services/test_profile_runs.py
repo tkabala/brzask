@@ -85,3 +85,21 @@ def test_runnable_profiles_need_interests_and_working_feeds(
     assert [p.id for p in runnable_profiles(session, RunKind.DIGEST)] == [main.id]
     assert [p.id for p in runnable_profiles(session, RunKind.DISCOVERY)] == [main.id, anna.id]
     assert runnable_profiles(session, RunKind.DIGEST, only=anna.id) == []
+
+
+def test_the_runs_budget_is_the_last_profiles_that_checked_it(
+    sessions: sessionmaker[Session], make: Factories
+) -> None:
+    main, anna = two(make)
+    run = context(sessions)
+
+    def step(child: RunContext) -> None:
+        if require_profile(child) == main.id:
+            child.stats["budget"] = {"over": False, "skipped": []}
+        else:
+            child.stats["budget"] = {"over": True, "skipped": ["discovery"]}
+            raise SkipRunError("daily LLM budget reached")
+
+    for_each_profile(run, [main, anna], step)
+
+    assert run.stats["budget"] == {"over": True, "skipped": ["discovery"]}

@@ -7,11 +7,11 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from brzask.db.models import ArticleBrief, ProfileArticle, Run
+from brzask.db.models import ArticleBrief, Profile, ProfileArticle, Run
 from brzask.repositories import BriefRepository, ProfileArticleRepository, RunRepository
 from brzask.repositories.articles import DigestDay
 from brzask.services.errors import NotFoundError
-from brzask.services.profiles import brief_language
+from brzask.services.profiles import brief_language, label
 
 
 def digest_for(session: Session, profile_id: int, day: date) -> Sequence[ProfileArticle]:
@@ -90,7 +90,7 @@ def explain_ranking(session: Session, profile_id: int, article_id: int) -> Ranki
         if article.shown_at is not None
         else None
     )
-    stats = run.stats if run is not None else {}
+    stats = profile_stats(session, run, profile_id) if run is not None else {}
     return RankingExplanation(
         article=article,
         run=run,
@@ -101,6 +101,17 @@ def explain_ranking(session: Session, profile_id: int, article_id: int) -> Ranki
         deduplicated_to=_count(stats, "deduplication", "survivors"),
         deduplication_method=_text(stats, "deduplication", "same_day_method"),
     )
+
+
+def profile_stats(session: Session, run: Run, profile_id: int) -> dict[str, Any]:
+    """The stats a run recorded for the profile; runs from before profiles kept them at
+    the top. Empty when the run did not run for the profile."""
+    profiles = run.stats.get("profiles")
+    if not isinstance(profiles, dict):
+        return run.stats
+    profile = session.get(Profile, profile_id)
+    found = profiles.get(label(profile)) if profile is not None else None
+    return found if isinstance(found, dict) else {}
 
 
 def _value(stats: dict[str, Any], stage: str, key: str) -> object:

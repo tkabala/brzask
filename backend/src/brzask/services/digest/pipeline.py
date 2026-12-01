@@ -100,10 +100,6 @@ def build_digest(context: RunContext, clients: DigestClients) -> None:
         build_profile_digest(profile_context, profile_clients, fetched, day)
 
     for_each_profile(context, profiles, step)
-    # The run's budget state is the last profile's: the limit is the instance's.
-    budgets = [p.get("budget") for p in context.stats["profiles"].values() if p.get("budget")]
-    if budgets:
-        context.stats["budget"] = budgets[-1]
 
 
 def build_profile_digest(

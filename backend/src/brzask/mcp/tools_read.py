@@ -177,8 +177,9 @@ def register(server: MCPServer[Any], deps: McpDeps) -> None:
         copies of one story, with similarity and, for grey-zone pairs, the judge's probability.
         A day finds its real run; a dry run is found only by its run_id."""
         with sessions.begin() as session, service_errors():
-            run = _digest_run(session, day, run_id)
-            stats = run.stats.get("deduplication") or {}
+            profile_id = current_profile_id(session)
+            run = _digest_run(session, profile_id, day, run_id)
+            stats = digests.profile_stats(session, run, profile_id).get("deduplication") or {}
             drops = [d for d in stats.get("drops") or [] if isinstance(d, dict)]
             links = {d.get("link") for d in drops} | {d.get("duplicate_of") for d in drops}
             titles = _titles(session, {link for link in links if isinstance(link, str)})
@@ -320,7 +321,9 @@ def _source_items(session: Session, found: Sequence[Subscription]) -> list[model
     return [models.SourceItem.of(s, stats.get(s.source_id)) for s in found]
 
 
-def _digest_run(session: Session, day: date | None, run_id: uuid.UUID | None) -> Run:
+def _digest_run(
+    session: Session, profile_id: int, day: date | None, run_id: uuid.UUID | None
+) -> Run:
     if run_id is not None:
         run = runs.get_run(session, run_id)
         if run.kind is not RunKind.DIGEST:
@@ -328,8 +331,10 @@ def _digest_run(session: Session, day: date | None, run_id: uuid.UUID | None) ->
         return run
     for run in RunRepository(session).recent(DIGEST_RUNS_SEARCHED, RunKind.DIGEST):
         # A dry run's picks were never shown; ask for one by its run_id.
-        if run.status is not RunStatus.OK or run.dry_run or "deduplication" not in run.stats:
+        if run.status is not RunStatus.OK or run.dry_run:
             continue
+        if "deduplication" not in digests.profile_stats(session, run, profile_id):
+            continue  # the profile was skipped or failed in this run
         if day is None or run.stats.get("date") == day.isoformat():
             return run
     raise ToolError(f"no finished digest run for {day}" if day else "no finished digest run")
