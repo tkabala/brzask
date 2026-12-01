@@ -101,9 +101,9 @@ class RunRepository:
         )
         return self.session.scalars(query.limit(1)).first()
 
-    def earlier_digest_on(self, day: date, run: Run) -> bool:
-        """Whether a real digest run for `day` finished ok before `run` started."""
-        query = select(Run.id).where(
+    def earlier_digests_on(self, day: date, run: Run) -> Sequence[Run]:
+        """The real digest runs for `day` that finished ok before `run` started."""
+        query = select(Run).where(
             Run.kind == RunKind.DIGEST,
             Run.status == RunStatus.OK,
             Run.dry_run.is_(False),
@@ -111,7 +111,7 @@ class RunRepository:
             Run.id != run.id,
             Run.started_at <= run.started_at,
         )
-        return self.session.scalars(query.limit(1)).first() is not None
+        return self.session.scalars(query).all()
 
     def latest(self, kind: RunKind) -> Run | None:
         return next(iter(self.recent(1, kind)), None)

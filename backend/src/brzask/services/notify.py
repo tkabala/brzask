@@ -20,7 +20,7 @@ from brzask.db.models import DeepDiveStatus, Profile, Run, RunKind, RunStatus
 from brzask.log import get_logger
 from brzask.repositories import DeepDiveRepository, ProfileArticleRepository, RunRepository
 from brzask.services.digests import digest_for
-from brzask.services.profiles import default_profile
+from brzask.services.profiles import default_profile, label
 
 log = get_logger(__name__)
 
@@ -140,14 +140,30 @@ def message_after_run(session: Session, run: Run, public_url: str | None) -> Mes
     if not isinstance(day_text, str):
         return None
     day = date.fromisoformat(day_text)
-    if RunRepository(session).earlier_digest_on(day, run):
+    profile = default_profile(session)
+    name = label(profile)
+    if not _built(run, name):
+        return None  # a run for other profiles only
+    if any(
+        _built(earlier, name) for earlier in RunRepository(session).earlier_digests_on(day, run)
+    ):
         return None  # once a day: a forced second run stays quiet
-    articles = digest_for(session, default_profile(session).id, day)
+    articles = digest_for(session, profile.id, day)
     if not articles:
         return None
     return digest_ready_message(
         [row.digest_title or row.article.title for row in articles], public_url
     )
+
+
+def _built(run: Run, name: str) -> bool:
+    """Whether the digest run built the digest of the profile `name`; runs from before
+    profiles built the only one."""
+    profiles = run.stats.get("profiles")
+    if not isinstance(profiles, dict):
+        return True
+    entry = profiles.get(name)
+    return isinstance(entry, dict) and "skipped" not in entry and "error" not in entry
 
 
 def _deep_dive_message(session: Session, run: Run, public_url: str | None) -> Message | None:

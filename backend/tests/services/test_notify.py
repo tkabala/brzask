@@ -160,6 +160,30 @@ def test_second_digest_of_the_day_sends_nothing(make: Factories) -> None:
     assert message_after_run(make.session, forced, None) is None
 
 
+def test_a_run_for_another_profile_neither_notifies_nor_silences_the_day(
+    make: Factories,
+) -> None:
+    make.article(digest_date=DAY)
+    other = make.run(
+        NOW, stats={"date": DAY.isoformat(), "profiles": {"anna/main": {"selection": {}}}}
+    )
+    scheduled = make.run(
+        NOW + timedelta(hours=1),
+        stats={
+            "date": DAY.isoformat(),
+            "profiles": {"owner/main": {"selection": {}}, "anna/main": {"skipped": "done"}},
+        },
+    )
+    forced = make.run(
+        NOW + timedelta(hours=2),
+        stats={"date": DAY.isoformat(), "profiles": {"owner/main": {"selection": {}}}},
+    )
+
+    assert message_after_run(make.session, other, None) is None
+    assert message_after_run(make.session, scheduled, None) is not None
+    assert message_after_run(make.session, forced, None) is None
+
+
 def test_real_digest_after_a_dry_one_still_notifies(make: Factories) -> None:
     make.article(digest_date=DAY)
     make.run(NOW, stats={"date": DAY.isoformat()}, dry_run=True)

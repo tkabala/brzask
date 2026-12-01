@@ -100,7 +100,7 @@ def test_spending_ignores_values_that_are_not_numbers(session: Session, make: Fa
     assert (today, month, unpriced) == (Decimal("0.01"), Decimal("0.01"), 0)
 
 
-def test_earlier_digest_on_counts_only_earlier_real_digests(make: Factories) -> None:
+def test_earlier_digests_on_counts_only_earlier_real_digests(make: Factories) -> None:
     runs = RunRepository(make.session)
     day = {"date": "2026-10-18"}
     make.run(NOW - timedelta(hours=1), stats=day, dry_run=True)
@@ -110,5 +110,5 @@ def test_earlier_digest_on_counts_only_earlier_real_digests(make: Factories) -> 
     first = make.run(NOW, stats=day)
     second = make.run(NOW + timedelta(minutes=5), stats=day)
 
-    assert runs.earlier_digest_on(date(2026, 10, 18), first) is False
-    assert runs.earlier_digest_on(date(2026, 10, 18), second) is True
+    assert runs.earlier_digests_on(date(2026, 10, 18), first) == []
+    assert runs.earlier_digests_on(date(2026, 10, 18), second) == [first]
