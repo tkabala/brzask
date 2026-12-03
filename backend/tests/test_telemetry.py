@@ -215,7 +215,8 @@ def test_a_sentry_dsn_turns_on_error_reports_only(calls: dict[str, list[Any]]) -
     [options] = calls["sentry"]
     assert options["dsn"] == "https://key@sentry.example/1"
     assert options["environment"] == "staging"
-    assert options["send_default_pii"] is False
+    assert options["data_collection"]["user_info"] is False
+    assert options["data_collection"]["stack_frame_variables"] is False
     assert options["release"].startswith("brzask@")
     assert calls["tracer"] == []
 
@@ -274,10 +275,9 @@ def test_sentry_events_hide_feed_tokens(calls: dict[str, list[Any]]) -> None:
         },
     }
 
-    for hook in ("before_send", "before_send_transaction"):
-        scrubbed = options[hook](json.loads(json.dumps(event)), {})
-        assert "brz_secret" not in json.dumps(scrubbed), hook
-        assert scrubbed["request"]["query_string"] == "token=REDACTED"
+    scrubbed = options["before_send"](json.loads(json.dumps(event)), {})
+    assert "brz_secret" not in json.dumps(scrubbed)
+    assert scrubbed["request"]["query_string"] == "token=REDACTED"
 
 
 # --- pipeline runs -------------------------------------------------------------

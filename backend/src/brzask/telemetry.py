@@ -10,7 +10,7 @@ OpenTelemetry API calls in the code are no-ops.
 import os
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import sentry_sdk
 from fastapi import FastAPI
@@ -34,6 +34,9 @@ from brzask.clients.usage import CallUsage
 from brzask.config.settings import TelemetrySettings
 from brzask.log import get_logger, redact_tokens
 
+if TYPE_CHECKING:  # the SDK declares its option types only for type checkers
+    from sentry_sdk._types import DataCollectionUserOptions
+
 log = get_logger(__name__)
 
 tracer = trace.get_tracer("brzask")
@@ -46,6 +49,25 @@ os.environ.setdefault("OTEL_SEMCONV_STABILITY_OPT_IN", "http")
 
 # All of a request that a Sentry event keeps.
 _REQUEST_KEPT = ("method", "url", "query_string")
+
+# What the Sentry SDK may collect on its own; it collects nearly everything unless told.
+_DATA_COLLECTION: "DataCollectionUserOptions" = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_headers": {"request": {"mode": "off"}},
+    "http_bodies": [],
+    # Kept for the error's context; `before_send` redacts the feed's token.
+    "url_query_params": {"mode": "denylist"},
+    # Prompts and replies hold what readers wrote and follow.
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    "database_query_data": False,
+    "queues": False,
+    # A stack frame's variables hold whatever the code was handling: the login
+    # password, the session cookie in the ASGI scope, notification URLs, API
+    # keys. Many have no shape a filter could recognise.
+    "stack_frame_variables": False,
+}
 
 
 def setup_telemetry(
@@ -61,15 +83,10 @@ def setup_telemetry(
             dsn=settings.sentry_dsn.get_secret_value(),
             environment=settings.sentry_environment,
             release=f"brzask@{__version__}",
-            send_default_pii=False,
-            # A stack frame's variables hold whatever the code was handling: the
-            # login password, the session cookie in the ASGI scope, notification
-            # URLs, API keys. Many have no shape a filter could recognise.
-            include_local_variables=False,
+            data_collection=_DATA_COLLECTION,
             traces_sample_rate=0,  # traces go to OpenTelemetry
             # Sentry copies the request's query string as it is, the feed's token included.
             before_send=_redact_event_tokens,
-            before_send_transaction=_redact_event_tokens,
             before_breadcrumb=_drop_notification_requests,
         )
         sentry_sdk.set_tag("component", component)
