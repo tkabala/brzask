@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/tkabala/brzask/compare/v0.5.0...v0.5.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **telemetry:** move to sentry-sdk 3 and keep its data collection off ([ea08575](https://github.com/tkabala/brzask/commit/ea08575dca2432dbe9d8e65ea250fa6599eeade1))
+
 ## [0.5.0](https://github.com/tkabala/brzask/compare/v0.4.0...v0.5.0) (2026-12-01)
 
 
