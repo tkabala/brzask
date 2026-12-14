@@ -160,7 +160,7 @@ services:
   # --- observability profile ---------------------------------------------------
 
   otel-collector:
-    image: otel/opentelemetry-collector:0.166.0
+    image: otel/opentelemetry-collector:0.167.0
     profiles: [observability]
     restart: unless-stopped
     logging: *logging
@@ -172,7 +172,7 @@ services:
       - tempo
 
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     profiles: [observability]
     restart: unless-stopped
     logging: *logging
@@ -192,7 +192,7 @@ services:
       - prometheus-data:/prometheus
 
   tempo:
-    image: grafana/tempo:3.1.1
+    image: grafana/tempo:3.1.2
     profiles: [observability]
     restart: unless-stopped
     logging: *logging
@@ -204,7 +204,7 @@ services:
       - tempo-data:/var/tempo
 
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     profiles: [observability]
     restart: unless-stopped
     logging: *logging
