@@ -1,9 +1,9 @@
 """API tokens for scripts and agents: created, listed and revoked from the command line.
 
 A token is shown once, when it is created; only its SHA-256 is stored, with
-its first characters to tell tokens apart. A `read` token may only read; a
-`write` token may also change things; a `feed` token only opens the digest
-feed, in its URL.
+its first characters to tell tokens apart. A `read` token may only read, and
+record that its user viewed a brief (ADR 0030); a `write` token may also
+change things; a `feed` token only opens the digest feed, in its URL.
 """
 
 import secrets

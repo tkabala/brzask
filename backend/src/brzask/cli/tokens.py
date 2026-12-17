@@ -33,8 +33,9 @@ def create(
             "--scope",
             "-s",
             help=(
-                "read: only reading; write: also changes; propose: changes over MCP wait "
-                "for your approval; feed: only the digest feed, in its URL."
+                "read: only reading, and recording brief views; write: also changes; "
+                "propose: changes over MCP wait for your approval; feed: only the digest "
+                "feed, in its URL."
             ),
         ),
     ] = TokenScope.READ,

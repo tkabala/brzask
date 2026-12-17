@@ -929,6 +929,12 @@ def test_tokens_default_to_read(cli: Invoke) -> None:
     assert cli("tokens", "create", "reader").exit_code == 1
 
 
+def test_token_scope_help_names_what_a_read_token_records() -> None:
+    output = runner.invoke(app, ["tokens", "create", "--help"], env={"COLUMNS": "200"}).stdout
+
+    assert "brief views" in output
+
+
 def test_feed_token_says_where_to_subscribe(cli: Invoke) -> None:
     created = cli("tokens", "create", "reader", "--scope", "feed")
 
