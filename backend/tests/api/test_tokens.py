@@ -8,12 +8,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from brzask.api.auth import RECORDS_READING_KEY
 from brzask.config.settings import AuthSettings
 from brzask.db.models import ApiToken, Change, SubscriptionStatus, TokenScope
 from brzask.services import proposals
 from brzask.services.sources import change_status
 from brzask.services.tokens import create_token, revoke_token
 from brzask.services.users import first_admin
+from tests.api.test_articles import brief_opened_at, with_brief
 from tests.factories import Factories, subscription_of
 
 
@@ -51,6 +53,8 @@ def test_read_token_reads_but_cannot_change(
         ("POST", "/api/v1/profiles/main/interests", {"topic": "x"}),
         ("PUT", "/api/v1/pause", {"until": "2099-01-01T00:00:00Z"}),
         ("DELETE", "/api/v1/pause", None),
+        # Records a view too, but is not under ADR 0030.
+        ("POST", "/api/v1/profiles/main/deep-dives/1/read", None),
     ]:
         response = client.request(method, url, json=body, headers=headers)
         assert response.status_code == 403, (method, url)
@@ -68,6 +72,79 @@ def test_propose_token_is_read_only_on_the_api(
     response = client.patch(f"{SOURCES}/{source.id}", json={"name": "x"}, headers=headers)
     assert response.status_code == 403
     assert response.json()["detail"] == "This token may only read."
+
+
+@pytest.mark.parametrize("scope", [TokenScope.READ, TokenScope.PROPOSE])
+def test_a_read_scoped_token_records_a_brief_view(
+    client: TestClient, session: Session, make: Factories, scope: TokenScope
+) -> None:
+    article = make.article(digest_date=date(2026, 12, 1))
+    with_brief(session, article)
+
+    response = client.post(
+        f"/api/v1/profiles/main/articles/{article.id}/brief-open", headers=bearer(session, scope)
+    )
+
+    assert response.status_code == 204
+    assert brief_opened_at(session, article) is not None
+
+
+def test_a_read_token_records_no_brief_view_where_there_is_none(
+    client: TestClient, session: Session, make: Factories
+) -> None:
+    article = make.article(digest_date=date(2026, 12, 1))
+    session.commit()
+
+    response = client.post(
+        f"/api/v1/profiles/main/articles/{article.id}/brief-open",
+        headers=bearer(session, TokenScope.READ),
+    )
+
+    assert response.status_code == 404
+    assert brief_opened_at(session, article) is None
+
+
+def test_a_read_token_records_no_brief_view_in_another_profile(
+    client: TestClient, session: Session, make: Factories
+) -> None:
+    make.profile(slug="hobby")
+    article = make.article(digest_date=date(2026, 12, 1))
+    with_brief(session, article)
+
+    response = client.post(
+        f"/api/v1/profiles/hobby/articles/{article.id}/brief-open",
+        headers=bearer(session, TokenScope.READ),
+    )
+
+    assert response.status_code == 404
+    assert brief_opened_at(session, article) is None
+
+
+def test_a_feed_token_cannot_record_a_brief_view(
+    client: TestClient, session: Session, make: Factories
+) -> None:
+    article = make.article(digest_date=date(2026, 12, 1))
+    with_brief(session, article)
+
+    response = client.post(
+        f"/api/v1/profiles/main/articles/{article.id}/brief-open",
+        headers=bearer(session, TokenScope.FEED),
+    )
+
+    assert response.status_code == 401
+    assert brief_opened_at(session, article) is None
+
+
+def test_only_brief_open_records_reading(app: FastAPI) -> None:
+    """Bringing another route under ADR 0030 is a decision of its own."""
+    marked = {
+        operation["operationId"]
+        for path in app.openapi()["paths"].values()
+        for operation in path.values()
+        if operation.get(RECORDS_READING_KEY)
+    }
+
+    assert marked == {"record_brief_open"}
 
 
 def test_only_a_write_token_decides_proposals(

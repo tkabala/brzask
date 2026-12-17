@@ -468,7 +468,7 @@
           "articles"
         ],
         "summary": "Record a view of an article's brief",
-        "description": "Keeps the first view only, a preference signal like opening the original.\n\n404, recording nothing, when the article is unknown or has no brief.",
+        "description": "Keeps the first view only, a preference signal like opening the original.\n\nA `read` or `propose` token may call it: it only records reading (ADR 0030).\n\n404, recording nothing, when the article is unknown or has no brief.",
         "operationId": "record_brief_open",
         "security": [
           {
@@ -539,7 +539,8 @@
               }
             }
           }
-        }
+        },
+        "x-brzask-records-reading": true
       }
     },
     "/api/v1/profiles/{slug}/articles/{article_id}/ranking": {
@@ -7983,7 +7984,7 @@
       },
       "HTTPBearer": {
         "type": "http",
-        "description": "An API token from `brzask tokens create`; a read token may only read.",
+        "description": "An API token from `brzask tokens create`; a read token may only read, and record a view of a brief.",
         "scheme": "bearer"
       }
     }

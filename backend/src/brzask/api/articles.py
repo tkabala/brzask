@@ -7,7 +7,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
 from brzask.api import problems
-from brzask.api.auth import Auth, AuthConfig
+from brzask.api.auth import RECORDS_READING, Auth, AuthConfig
 from brzask.api.deps import DbSession, Id
 from brzask.api.profiles import CurrentProfile
 from brzask.db.models import ArticleState, BriefBasis, ProfileArticle
@@ -160,10 +160,13 @@ def get_brief(
     "/{article_id}/brief-open",
     summary="Record a view of an article's brief",
     status_code=status.HTTP_204_NO_CONTENT,
+    openapi_extra=RECORDS_READING,
     responses=problems.responses(HTTPStatus.NOT_FOUND),
 )
 def record_brief_open(session: DbSession, profile: CurrentProfile, article_id: Id) -> None:
     """Keeps the first view only, a preference signal like opening the original.
+
+    A `read` or `propose` token may call it: it only records reading (ADR 0030).
 
     404, recording nothing, when the article is unknown or has no brief.
     """
