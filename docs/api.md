@@ -112,8 +112,11 @@ brz_...
 $ curl -H "Authorization: Bearer brz_..." https://brzask.example/api/v1/status
 ```
 
-- **`read`** (the default) may only read (`GET`, `HEAD`); anything else
-  answers 403. **`write`** may also change things. **`propose`** is for
+- **`read`** (the default) may only read (`GET`, `HEAD`) and record a view
+  of a brief (`POST …/articles/{id}/brief-open`, the only route marked
+  `x-brzask-records-reading` in the API document, see
+  [ADR 0030](decisions/0030-a-read-token-may-record-what-its-holder-read.md));
+  anything else answers 403. **`write`** may also change things. **`propose`** is for
   [agents](agents.md#approving-changes): over MCP its changes wait for
   approval, and the API takes it as a read token. **`feed`** opens only
   [the feed](feed.md), carried in its URL; the API answers it 401.

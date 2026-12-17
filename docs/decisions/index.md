@@ -34,6 +34,7 @@ Significant decisions are recorded as Architecture Decision Records (ADRs) in th
 | [0027](0027-a-conversation-answers-from-stored-material-and-searching-is-the-readers-action.md) | A conversation answers from stored material; searching is the reader's action | Accepted |
 | [0028](0028-the-profile-is-part-of-the-path.md) | The profile is part of the path | Accepted |
 | [0029](0029-one-catalogue-and-one-fetch-personal-verdicts-per-profile.md) | One catalogue and one fetch, personal verdicts per profile | Accepted |
+| [0030](0030-a-read-token-may-record-what-its-holder-read.md) | A read token may record what its holder read | Accepted |
 
 To add a decision, copy the [template](0000-template.md) to the next free number,
 fill it in and add it to this table and to the `nav` in `mkdocs.yml`.
