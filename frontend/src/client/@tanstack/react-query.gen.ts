@@ -203,6 +203,8 @@ export const getBriefOptions = (options: Options<GetBriefData>) => queryOptions<
  *
  * Keeps the first view only, a preference signal like opening the original.
  *
+ * A `read` or `propose` token may call it: it only records reading (ADR 0030).
+ *
  * 404, recording nothing, when the article is unknown or has no brief.
  */
 export const recordBriefOpenMutation = (options?: Partial<Options<RecordBriefOpenData>>): UseMutationOptions<RecordBriefOpenResponse, RecordBriefOpenError, Options<RecordBriefOpenData>> => {

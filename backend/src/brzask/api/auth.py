@@ -9,7 +9,8 @@ In the first two, requests that change something also send a CSRF token in
 `X-CSRF-Token`: the browser sends the cookies on its own, even for a page on
 another site, but that page cannot learn the token. Scripts and agents send an
 API token instead (`Authorization: Bearer brz_...`), which no browser sends on
-its own, so it needs no CSRF token; a `read` token may only read. A `feed`
+its own, so it needs no CSRF token; a `read` token may only read, and record
+that its user read something (ADR 0030). A `feed`
 token opens nothing here: it travels in the feed's URL, where readers and
 logs keep it, so it opens only `/feed`.
 """
@@ -18,7 +19,7 @@ import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http import HTTPStatus
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -36,9 +37,17 @@ SESSION_COOKIE = "brzask_session"
 CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
+# A route's `openapi_extra` key: the route only records that its user read
+# something, so a `read` or `propose` token may call it (ADR 0030).
+RECORDS_READING_KEY: Final = "x-brzask-records-reading"
+RECORDS_READING: Final[dict[str, Any]] = {RECORDS_READING_KEY: True}
+
 bearer_token = HTTPBearer(
     auto_error=False,
-    description="An API token from `brzask tokens create`; a read token may only read.",
+    description=(
+        "An API token from `brzask tokens create`; a read token may only read, and "
+        "record a view of a brief."
+    ),
 )
 session_cookie = APIKeyCookie(
     name=SESSION_COOKIE,
@@ -191,6 +200,13 @@ def _token_identity(session: DbSession, value: str) -> Identity | None:
     )
 
 
+def records_reading(request: Request) -> bool:
+    """Whether the matched route only records that its user read something."""
+    route = request.scope.get("route")
+    extra = getattr(route, "openapi_extra", None) or {}
+    return extra.get(RECORDS_READING_KEY) is True
+
+
 def require_user(
     request: Request,
     sessions: Sessions,
@@ -214,7 +230,7 @@ def require_user(
                 f"No {config.settings.header} from a trusted proxy; sign in through it.",
             )
         raise ProblemError(HTTPStatus.UNAUTHORIZED, "Log in first.")
-    if identity.read_only and request.method not in SAFE_METHODS:
+    if identity.read_only and request.method not in SAFE_METHODS and not records_reading(request):
         raise ProblemError(HTTPStatus.FORBIDDEN, "This token may only read.")
     if (
         identity.csrf_token is not None
