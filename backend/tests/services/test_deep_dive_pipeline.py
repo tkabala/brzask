@@ -18,6 +18,7 @@ from brzask.db.models import (
     DeepDiveStatus,
     RunKind,
     RunStatus,
+    UserRole,
 )
 from brzask.repositories import DeepDiveRepository, RunRepository
 from brzask.services.deep_dive.pipeline import DeepDiveClients, build_deep_dive
@@ -177,6 +178,24 @@ def test_ready_notification_links_to_the_dive(session: Session, make: Factories)
     assert f"https://brzask.example/p/main/deep-dives/{dive.id}" in message.body
     assert message_after_run(session, finished, None) is None
     assert deep_dive_ready_message("T", None, 1) is None
+
+
+def test_ready_notification_only_for_the_owners_profiles(session: Session, make: Factories) -> None:
+    owner_work = make.profile(make.owner(), "work")
+    anna = make.default_profile_of(make.user("anna", role=UserRole.MEMBER))
+    mine = make.deep_dive(
+        make.article(profile=owner_work), status=DeepDiveStatus.DONE, profile=owner_work
+    )
+    hers = make.deep_dive(make.article(profile=anna), status=DeepDiveStatus.DONE, profile=anna)
+
+    def message(dive_id: int) -> object:
+        run = make.run(
+            datetime.now(UTC), kind=RunKind.DEEP_DIVE, stats={"deep_dive": {"dive_id": dive_id}}
+        )
+        return message_after_run(session, run, "https://brzask.example/")
+
+    assert message(mine.id) is not None
+    assert message(hers.id) is None
 
 
 def test_no_notification_when_failed(session: Session, make: Factories) -> None:

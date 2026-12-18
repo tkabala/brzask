@@ -48,3 +48,24 @@ def test_a_pick_is_explained_from_its_profiles_stats(session: Session, make: Fac
     assert (explained.pool, explained.ranked, explained.top) == (120, 40, 20)
     assert (explained.ranking_method, explained.deduplicated_to) == ("llm", 15)
     assert explained.deduplication_method == "threshold"
+
+
+def test_a_pick_is_explained_after_its_profile_was_renamed(
+    session: Session, make: Factories
+) -> None:
+    started = datetime(2026, 11, 10, 6, tzinfo=UTC)
+    article = make.article(digest_date=date(2026, 11, 10), shown_at=started)
+    main = default_profile(session)
+    make.run(
+        started,
+        stats={
+            "date": "2026-11-10",
+            "profiles": {
+                "owner/before": {"profile_id": main.id, "pool": {"candidates": 120}},
+                # Another profile has the name now: its entry is not this one's.
+                "owner/main": {"profile_id": main.id + 1000, "pool": {"candidates": 3}},
+            },
+        },
+    )
+
+    assert explain_ranking(session, main.id, article.id).pool == 120

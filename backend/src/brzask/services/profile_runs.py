@@ -99,6 +99,8 @@ def for_each_profile(
         results[name] = {
             **child.stats,
             **outcome,
+            # Found by ID too: the name changes when the profile or its user is renamed.
+            "profile_id": profile.id,
             "timings": child.timings,
             "usage": child.usage.summary(),
         }

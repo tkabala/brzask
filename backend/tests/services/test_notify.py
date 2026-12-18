@@ -184,6 +184,21 @@ def test_a_run_for_another_profile_neither_notifies_nor_silences_the_day(
     assert message_after_run(make.session, forced, None) is None
 
 
+def test_a_renamed_profile_is_still_known_in_the_runs_of_the_day(make: Factories) -> None:
+    make.article(digest_date=DAY)
+    main = make.default_profile()
+    make.run(
+        NOW,
+        stats={"date": DAY.isoformat(), "profiles": {"owner/old": {"profile_id": main.id}}},
+    )
+    forced = make.run(
+        NOW + timedelta(hours=1),
+        stats={"date": DAY.isoformat(), "profiles": {"owner/main": {"profile_id": main.id}}},
+    )
+
+    assert message_after_run(make.session, forced, None) is None
+
+
 def test_real_digest_after_a_dry_one_still_notifies(make: Factories) -> None:
     make.article(digest_date=DAY)
     make.run(NOW, stats={"date": DAY.isoformat()}, dry_run=True)

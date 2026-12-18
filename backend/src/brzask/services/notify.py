@@ -19,8 +19,8 @@ from brzask.config.settings import NotificationSettings
 from brzask.db.models import DeepDiveStatus, Profile, Run, RunKind, RunStatus
 from brzask.log import get_logger
 from brzask.repositories import DeepDiveRepository, ProfileArticleRepository, RunRepository
-from brzask.services.digests import digest_for
-from brzask.services.profiles import default_profile, label
+from brzask.services.digests import digest_for, profile_entry
+from brzask.services.profiles import default_profile
 
 log = get_logger(__name__)
 
@@ -141,11 +141,10 @@ def message_after_run(session: Session, run: Run, public_url: str | None) -> Mes
         return None
     day = date.fromisoformat(day_text)
     profile = default_profile(session)
-    name = label(profile)
-    if not _built(run, name):
+    if not _built(run, profile):
         return None  # a run for other profiles only
     if any(
-        _built(earlier, name) for earlier in RunRepository(session).earlier_digests_on(day, run)
+        _built(earlier, profile) for earlier in RunRepository(session).earlier_digests_on(day, run)
     ):
         return None  # once a day: a forced second run stays quiet
     articles = digest_for(session, profile.id, day)
@@ -156,14 +155,14 @@ def message_after_run(session: Session, run: Run, public_url: str | None) -> Mes
     )
 
 
-def _built(run: Run, name: str) -> bool:
-    """Whether the digest run built the digest of the profile `name`; runs from before
+def _built(run: Run, profile: Profile) -> bool:
+    """Whether the digest run built the digest of `profile`; runs from before
     profiles built the only one."""
     profiles = run.stats.get("profiles")
     if not isinstance(profiles, dict):
         return True
-    entry = profiles.get(name)
-    return isinstance(entry, dict) and "skipped" not in entry and "error" not in entry
+    entry = profile_entry(profiles, profile)
+    return entry is not None and "skipped" not in entry and "error" not in entry
 
 
 def _deep_dive_message(session: Session, run: Run, public_url: str | None) -> Message | None:
@@ -173,8 +172,11 @@ def _deep_dive_message(session: Session, run: Run, public_url: str | None) -> Me
     dive = DeepDiveRepository(session).get(dive_id) if isinstance(dive_id, int) else None
     if dive is None or dive.status is not DeepDiveStatus.DONE:
         return None
+    profile = session.get(Profile, dive.profile_id)
+    if profile is None or profile.user_id != default_profile(session).user_id:
+        # The notifications go to the instance's owner, as the digest's do: another
+        # user's dive is theirs to read, and its link would not open for the owner.
+        return None
     reader = ProfileArticleRepository(session, dive.profile_id).get(dive.article_id)
     title = (reader.digest_title if reader is not None else None) or dive.article.title
-    profile = session.get(Profile, dive.profile_id)
-    slug = profile.slug if profile is not None else "main"
-    return deep_dive_ready_message(title, public_url, dive.id, profile=slug)
+    return deep_dive_ready_message(title, public_url, dive.id, profile=profile.slug)

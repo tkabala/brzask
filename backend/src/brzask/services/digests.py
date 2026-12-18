@@ -110,8 +110,18 @@ def profile_stats(session: Session, run: Run, profile_id: int) -> dict[str, Any]
     if not isinstance(profiles, dict):
         return run.stats
     profile = session.get(Profile, profile_id)
-    found = profiles.get(label(profile)) if profile is not None else None
-    return found if isinstance(found, dict) else {}
+    found = profile_entry(profiles, profile) if profile is not None else None
+    return found if found is not None else {}
+
+
+def profile_entry(profiles: dict[str, Any], profile: Profile) -> dict[str, Any] | None:
+    """The profile's entry in a run's `stats["profiles"]`: by its ID, which survives
+    a rename; entries that recorded no ID by the name the profile has now."""
+    for entry in profiles.values():
+        if isinstance(entry, dict) and entry.get("profile_id") == profile.id:
+            return entry
+    found = profiles.get(label(profile))
+    return found if isinstance(found, dict) and "profile_id" not in found else None
 
 
 def _value(stats: dict[str, Any], stage: str, key: str) -> object:
