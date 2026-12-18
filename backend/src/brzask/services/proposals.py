@@ -167,6 +167,8 @@ def _locked_subscription(session: Session, change: Change) -> Subscription:
             "status": subscription.status.value,
             "note": subscription.note,
             "name": subscription.source.name,
+            # Logged when enabling revives a dead feed: it must still be dead with that note.
+            "dead_note": subscription.source.health_note,
         },
     )
     return subscription

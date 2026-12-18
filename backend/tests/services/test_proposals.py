@@ -232,6 +232,23 @@ def test_approving_an_enable_resets_fetch_health(session: Session, make: Factori
     )
 
 
+def test_approving_an_enable_of_a_dead_feed_revives_it(session: Session, make: Factories) -> None:
+    source = make.source(status=SourceStatus.DEAD, note="gone")
+    change = proposed(
+        session,
+        lambda: change_status(
+            session, subscription_of(session, source), SubscriptionStatus.ACTIVE, actor=AGENT
+        ),
+    )
+
+    proposals.approve(session, change.id, LATER)
+
+    assert (subscription_of(session, source).view_status, source.health_note) == (
+        SourceStatus.ACTIVE,
+        None,
+    )
+
+
 def test_approving_a_reject(session: Session, make: Factories) -> None:
     source = make.source(status=SourceStatus.PENDING)
     change = proposed(
