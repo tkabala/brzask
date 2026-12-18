@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.6.0](https://github.com/tkabala/brzask/compare/v0.5.0...v0.6.0) (2026-12-18)
+
+
+### Features
+
+* **api:** let read and propose tokens record a brief view ([eac0f5f](https://github.com/tkabala/brzask/commit/eac0f5fee28d171830722eb452cd5ba25769d127))
+
+
+### Bug Fixes
+
+* **discovery:** propose the original when a feed copies one another profile reads ([af0efa7](https://github.com/tkabala/brzask/commit/af0efa7cdf1f33dfd7f063c0528a371d2ed0f947))
+* **notify:** find a run's profile entry by ID, and announce only the owner's deep dives ([7db16c4](https://github.com/tkabala/brzask/commit/7db16c46414f40a666940abe5e92d34d26190442))
+* **open:** check the signature or login before looking the profile up ([21dce51](https://github.com/tkabala/brzask/commit/21dce51e53454443a92fd0ec9134c55d0e4804a1))
+* **proposals:** let a proposed enable of a dead feed be approved ([49934d6](https://github.com/tkabala/brzask/commit/49934d6dc5408d83de918ba9d0023ead40926b16))
+* **telemetry:** move to sentry-sdk 3 and keep its data collection off ([ea08575](https://github.com/tkabala/brzask/commit/ea08575dca2432dbe9d8e65ea250fa6599eeade1))
+
+
+### Documentation
+
+* let a read token record a brief view (ADR 0030) ([033ebc0](https://github.com/tkabala/brzask/commit/033ebc06f03b7979945be39265d4a5413b79cf56))
+* **tokens:** say a read token may also record brief views ([61a78ad](https://github.com/tkabala/brzask/commit/61a78adbb2abda07b1d600c28c4fa105d77f5312))
+
 ## [0.5.0](https://github.com/tkabala/brzask/compare/v0.4.0...v0.5.0) (2026-12-01)
 
 
