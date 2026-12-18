@@ -224,7 +224,7 @@ def test_a_sentry_dsn_turns_on_error_reports_only(calls: dict[str, list[Any]]) -
 def test_sql_queries_produce_spans(
     spans: InMemorySpanExporter, postgres: PostgresContainer
 ) -> None:
-    instrumentor = SQLAlchemyInstrumentor()
+    instrumentor = SQLAlchemyInstrumentor()  # type: ignore[no-untyped-call]
     telemetry.instrument_sqlalchemy()
     try:
         engine = create_db_engine(postgres.get_connection_url())
@@ -336,7 +336,7 @@ def test_skipped_run_span_is_not_an_error(
 def test_open_rate_collection_is_not_traced(
     spans: InMemorySpanExporter, postgres: PostgresContainer
 ) -> None:
-    instrumentor = SQLAlchemyInstrumentor()
+    instrumentor = SQLAlchemyInstrumentor()  # type: ignore[no-untyped-call]
     telemetry.instrument_sqlalchemy()
     engine = create_db_engine(postgres.get_connection_url())
     try:
