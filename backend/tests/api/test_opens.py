@@ -202,3 +202,16 @@ def test_a_signature_for_another_profile_does_not_open(
 
     assert response.status_code == 401
     assert make.reader(article, fun).opened_at is None
+
+
+@pytest.mark.parametrize("auth_settings", ["password"], indirect=True)
+def test_an_unsigned_link_tells_nobody_which_profiles_exist(
+    no_redirects: TestClient, make: Factories, session: Session
+) -> None:
+    article = make.article()
+    session.commit()
+    known = make.default_profile().id
+
+    for profile_id in (known, known + 1000):
+        response = no_redirects.get("/open", params={"p": profile_id, "id": article.id})
+        assert response.status_code == 401

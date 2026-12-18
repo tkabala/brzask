@@ -130,20 +130,22 @@ def _check_access(
     the profile's user. Links from before profiles carry no `p` and record in
     the default profile.
     """
+    if config.mode == "none" or auth.link_signature_matches(
+        config.signing_secret(), article_id, sig, t, profile_id=profile_id
+    ):
+        return _profile(session, profile_id)
+    # Looked up only for someone logged in: an unsigned request must not learn
+    # which profile IDs exist.
+    identity = identify(request, session, config, token)
+    if identity is not None:
+        profile = _profile(session, profile_id)
+        if identity.user_id == profile.user_id and identity.profile_id in (None, profile.id):
+            return profile
+    raise ProblemError(HTTPStatus.UNAUTHORIZED, "This link is not signed; log in to open it.")
+
+
+def _profile(session: DbSession, profile_id: int | None) -> Profile:
     profile = default_profile(session) if profile_id is None else session.get(Profile, profile_id)
     if profile is None:
         raise NotFoundError(f"no profile {profile_id}")
-    if config.mode == "none":
-        return profile
-    if auth.link_signature_matches(
-        config.signing_secret(), article_id, sig, t, profile_id=profile_id
-    ):
-        return profile
-    identity = identify(request, session, config, token)
-    if (
-        identity is not None
-        and identity.user_id == profile.user_id
-        and identity.profile_id in (None, profile.id)
-    ):
-        return profile
-    raise ProblemError(HTTPStatus.UNAUTHORIZED, "This link is not signed; log in to open it.")
+    return profile
