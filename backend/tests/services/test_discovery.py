@@ -716,3 +716,31 @@ def test_only_a_working_feed_another_profile_reads_skips_the_judge(
     assert subscription_of(session, unread).view_status is SourceStatus.ACTIVE
     # Judged worth reading: the dead feed is fetched again.
     assert subscription_of(session, dead).view_status is SourceStatus.ACTIVE
+
+
+def test_a_copy_of_a_feed_only_another_profile_reads_proposes_that_feed(
+    sessions: sessionmaker[Session], session: Session, make: Factories
+) -> None:
+    search, finder = setup(make)
+    anna = make.default_profile_of(make.user("anna"))
+    blog = make.source(name="Anna's Blog", url="https://blog.example/feed", profile=anna)
+    for n in range(5):
+        make.article(blog, link=f"https://blog.example/{n}", first_seen_at=NOW - n * DAY)
+    rust = search.results["Rust"]
+    assert isinstance(rust, list)
+    rust.append(result("https://alias.example/", "Anna's Blog again"))
+    finder.feeds["https://alias.example/"] = feed(
+        "https://alias.example/feed",
+        "Alias",
+        linked(*(f"https://www.blog.example/{n}/" for n in range(5))),
+    )
+    judge = FakeJudge(SCORES)
+    run = context(sessions)
+
+    discover_sources(run, search, finder, judge)
+
+    session.expire_all()
+    assert subscription_of(session, blog).status is SubscriptionStatus.PENDING
+    assert run.stats["from_catalogue"] == ["https://blog.example/feed"]
+    assert run.stats["duplicates"] == []
+    assert session.scalars(select(Source).where(Source.url.like("%alias%"))).all() == []

@@ -180,7 +180,9 @@ Discovery also catches copies under another URL. A GitHub fork is replaced by
 its parent repository, and a proposed feed whose recent items are mostly one
 known source's articles, and also a good part of that source's newest ones (the
 same blog under a second feed URL, a mirror of release notes), is stored as
-`rejected` with a note naming that source. The second condition keeps a blog
+`rejected` with a note naming that source. When that source is a working feed
+only other profiles read, the source itself is proposed from the catalogue
+instead, and the copy is not stored. The second condition keeps a blog
 from passing for a copy of an aggregator that links to its posts. GitHub
 releases count as the same item when their tags match without a leading `v`.
 

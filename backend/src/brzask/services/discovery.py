@@ -15,7 +15,8 @@ A missing verdict leaves the feed pending: nothing is enabled or rejected on
 no evidence. Two kinds of feed are rejected without the judge, as copies of a
 source already known: a GitHub fork is replaced by its parent first, and a feed
 whose recent items are mostly one known source's articles (the same blog on
-another URL, a mirror of release notes) is stored as rejected, naming that source.
+another URL, a mirror of release notes) is stored as rejected, naming that source;
+a copy of a working feed only other profiles read proposes that feed instead.
 """
 
 import math
@@ -333,11 +334,13 @@ def discover_sources(
         known_urls = {feed_key(source.url) for source in mine}
         known_sites = known_hosts([s.url for s in mine] + [s.site_url for s in mine])
         read = SourceRepository(session).subscribers([source.id for source in catalogue])
-        in_catalogue = {
-            feed_key(source.url)
+        working = {
+            source.id: FoundFeed(source.url, source.name, source.site_url or source.url)
             for source in catalogue
             if source.id in read and source.status is SourceHealth.ACTIVE
         }
+        in_catalogue = {feed_key(found.url) for found in working.values()}
+        mine_ids = {source.id for source in mine}
         # A feed of the catalogue nobody reads is judged like a new one, not as a copy
         # of itself.
         catalogue_ids = {feed_key(source.url): source.id for source in catalogue}
@@ -387,6 +390,14 @@ def discover_sources(
         source_id = duplicate_of(candidate, others)
         if source_id is None:
             active.append(candidate)
+            continue
+        original = working.get(source_id) if source_id not in mine_ids else None
+        if original is not None:
+            # A copy of a working feed only other profiles read: that feed is what
+            # to propose; rejecting the copy would hide both from this profile.
+            if feed_key(original.url) not in feed_urls:
+                feed_urls.add(feed_key(original.url))
+                from_catalogue.append(to_candidate(candidate.proposal, original, now))
             continue
         reason = f"same items as source {source_id} ({names.get(source_id, 'unknown')})"
         log.info("feed copies a known source", url=candidate.feed.url, source_id=source_id)
