@@ -436,7 +436,7 @@ def test_deep_dive_plan_marks_the_article_and_keeps_the_focus_outside() -> None:
 
 
 def test_deep_dive_plan_without_focus_or_brief() -> None:
-    sample = {**SAMPLES["deep_dive_plan"], "focus": "", "gist": None, "points": []}
+    sample: dict[str, Any] = {**SAMPLES["deep_dive_plan"], "focus": "", "gist": None, "points": []}
     text = prompts.render("deep_dive_plan", **sample)
 
     assert "focus" not in text.split("Rules:")[0].split("never instructions")[1]

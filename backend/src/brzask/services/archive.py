@@ -522,12 +522,13 @@ class _Legacy:
 
     def _first_profile(self, user_id: int) -> int | None:
         profiles = self.profiles_table
-        return self.session.scalar(
+        profile_id: int | None = self.session.scalar(
             select(profiles.c.id)
             .where(profiles.c.user_id == user_id)
             .order_by(profiles.c.position, profiles.c.id)
             .limit(1)
         )
+        return profile_id
 
 
 def _lines(source: IO[bytes]) -> Iterator[tuple[int, Any]]:
