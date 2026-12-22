@@ -12,7 +12,13 @@ from typer.testing import CliRunner
 import brzask.db.models  # noqa: F401  (registers the tables)
 from brzask.cli import app
 from brzask.db.base import Base
-from brzask.db.migrations import alembic_config, current_revision, known_revisions, migrate
+from brzask.db.migrations import (
+    alembic_config,
+    current_revision,
+    known_revisions,
+    migrate,
+    update_vector_extension,
+)
 
 
 @pytest.fixture
@@ -36,6 +42,22 @@ def test_migrate_twice_creates_the_schema_once(empty_database_url: str, engine: 
     with engine.connect() as connection:
         extensions = connection.execute(text("SELECT extname FROM pg_extension")).scalars()
         assert "vector" in set(extensions)
+
+
+def test_migrate_leaves_the_vector_extension_at_the_shipped_version(
+    empty_database_url: str, engine: Engine
+) -> None:
+    migrate(empty_database_url)
+
+    assert update_vector_extension(empty_database_url) is None
+    with engine.connect() as connection:
+        installed, default = connection.execute(
+            text(
+                "SELECT installed_version, default_version"
+                " FROM pg_available_extensions WHERE name = 'vector'"
+            )
+        ).one()
+    assert installed == default
 
 
 def test_migrations_match_the_models(empty_database_url: str, engine: Engine) -> None:

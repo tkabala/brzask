@@ -1,7 +1,8 @@
 # Installation
 
 brzask runs as four containers from one image: `db` (Postgres with
-pgvector), `migrate` (creates or upgrades the schema, then exits), `api`
+pgvector), `migrate` (creates or upgrades the schema and the pgvector
+extension, then exits), `api`
 (the HTTP API and the web app) and `worker` (runs the pipelines on their
 schedule). [`deploy/compose.yaml`](https://github.com/tkabala/brzask/blob/main/deploy/compose.yaml)
 starts all of them.
