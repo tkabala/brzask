@@ -10,6 +10,7 @@
   "schedule": [
     "before 6am on monday"
   ],
+  "prHourlyLimit": 0,
   "labels": [
     "dependencies"
   ],
@@ -78,6 +79,14 @@
         "mkdocs"
       ],
       "allowedVersions": "<2"
+    },
+    {
+      "description": "@tanstack/react-query 5.108.9 adds an infiniteQueryOptions overload that the generated client's explicit type arguments resolve wrongly (pages typed as TQueryFnData); skip it until a later release",
+      "matchPackageNames": [
+        "@tanstack/react-query",
+        "@tanstack/react-query-persist-client"
+      ],
+      "allowedVersions": "!/^5\\.108\\.9$/"
     }
   ]
 }
