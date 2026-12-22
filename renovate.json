@@ -87,6 +87,18 @@
         "@tanstack/react-query-persist-client"
       ],
       "allowedVersions": "!/^5\\.108\\.9$/"
+    },
+    {
+      "description": "react-i18next majors require the matching i18next major; update both in one PR",
+      "matchPackageNames": [
+        "i18next",
+        "react-i18next"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "i18next major",
+      "groupSlug": "i18next-major"
     }
   ]
 }
