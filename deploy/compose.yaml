@@ -61,7 +61,7 @@ x-brzask: &brzask
 
 services:
   db:
-    image: pgvector/pgvector:0.8.7-pg17-trixie
+    image: pgvector/pgvector:1.0.0-pg17-trixie
     restart: unless-stopped
     logging: *logging
     environment:
