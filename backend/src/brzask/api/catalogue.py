@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from http import HTTPStatus
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field
@@ -134,7 +134,7 @@ def list_profile_catalogue(
         session, status, limit, cursor, read_or_in=None if admin else profile.id
     )
     own = SubscriptionRepository(session, profile.id).statuses([s.id for s in items])
-    hidden = {} if admin else {"note": None, "fetch_error": None}
+    hidden: dict[str, Any] = {} if admin else {"note": None, "fetch_error": None}
     return Page(
         items=[
             ProfileCatalogueSourceOut(

@@ -116,8 +116,7 @@ def setup_telemetry(
         MeterProvider(resource=resource, metric_readers=[reader, *metric_readers])
     )
 
-    # opentelemetry-instrumentation 0.67b1 dropped the annotations on __init__
-    HTTPX2ClientInstrumentor().instrument()  # type: ignore[no-untyped-call]
+    HTTPX2ClientInstrumentor().instrument()
     instrument_sqlalchemy()
     log.info("telemetry enabled", endpoint=endpoint, service=settings.service_name)
 
@@ -181,7 +180,7 @@ def instrument_sqlalchemy() -> None:
     silently do nothing; it relies on engine events that 2.1 still has, and
     tests check that queries produce spans.
     """
-    SQLAlchemyInstrumentor().instrument(skip_dep_check=True)  # type: ignore[no-untyped-call]
+    SQLAlchemyInstrumentor().instrument(skip_dep_check=True)
 
 
 class CallSpan:
