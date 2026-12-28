@@ -129,7 +129,7 @@ services:
       - ${BRZASK_SECRETS:-./secrets}:/deploy/secrets
 
   crawl4ai:
-    image: unclecode/crawl4ai:0.9.6
+    image: unclecode/crawl4ai:0.9.7
     profiles: [crawler]
     restart: unless-stopped
     logging: *logging
