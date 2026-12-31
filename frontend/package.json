@@ -20,7 +20,7 @@
     "icons": "pnpm dlx @vite-pwa/assets-generator@1 --config pwa-assets.config.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/geist": "^6.0.0",
     "@hookform/resolvers": "^7.0.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query": "^5.108.8",
